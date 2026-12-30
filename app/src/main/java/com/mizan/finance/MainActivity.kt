@@ -133,14 +133,15 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
 @Composable private fun BudgetScreen(vm: FinanceViewModel) {
     val (_, expense) = vm.totals("الشهر")
     val budget = vm.budget.toBigDecimalOrNull() ?: BigDecimal.ZERO
-    val ratio = if (budget > BigDecimal.ZERO) (expense.toFloat() / budget.toFloat()).coerceIn(0f, 1f) else 0f
+    val rawRatio = if (budget > BigDecimal.ZERO) (expense.toFloat() / budget.toFloat()).coerceAtLeast(0f) else 0f
+    val ratio = rawRatio.coerceIn(0f, 1f)
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("الميزانية الشهرية", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         SummaryCard("الميزانية المحددة", if (budget > BigDecimal.ZERO) money(budget, vm.currency) else "لم تحدد ميزانية", "", MaterialTheme.colorScheme.primaryContainer)
         SummaryCard("المصروف هذا الشهر", money(expense, vm.currency), "", MaterialTheme.colorScheme.errorContainer)
         SummaryCard("المتبقي", money(budget - expense, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer)
         LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth())
-        Text("استهلاك الميزانية: ${(ratio * 100).toInt()}%")
+        Text("استهلاك الميزانية: ${(rawRatio * 100).toInt()}%")
         if (ratio >= 1f && budget > BigDecimal.ZERO) Text("تجاوزت الميزانية الشهرية.", color = MaterialTheme.colorScheme.error)
         else if (ratio >= .8f) Text("تنبيه: وصلت إلى 80% من الميزانية.", color = MaterialTheme.colorScheme.error)
         var draft by remember(vm.budget) { mutableStateOf(vm.budget) }
@@ -157,7 +158,8 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
         SummaryCard("المصروفات الشهرية", money(e, vm.currency), "", MaterialTheme.colorScheme.errorContainer)
         SummaryCard("الادخار / الصافي", money(i - e, vm.currency), "الدخل ناقص المصروفات", MaterialTheme.colorScheme.primaryContainer)
         Text("المصروفات حسب التصنيف", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        val groups = vm.transactions.value.filter { it.type == "EXPENSE" }.groupBy { it.category }.mapValues { (_, list) -> list.fold(BigDecimal.ZERO) { a, t -> a + (t.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO) } }
+        val bounds = FinanceCalculations.periodBounds("الشهر")
+        val groups = FinanceCalculations.expenseByCategory(vm.transactions.value, vm.currency, bounds.first, bounds.second)
         groups.forEach { (cat, amount) -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(cat); Text(money(amount, vm.currency), fontWeight = FontWeight.SemiBold) } }
         if (groups.isEmpty()) EmptyState("لا توجد بيانات كافية", "ستظهر تفاصيل التصنيفات بعد تسجيل المصروفات.")
     }
