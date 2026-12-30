@@ -150,7 +150,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
                     }
                 }
             }
-            if (showAdd) AddTransactionDialog(onDismiss = { showAdd = false }, onSave = { type, amount, category, desc, notes, applyAll, dateMillis -> vm.add(type, amount, category, desc, notes, applyAll, dateMillis); showAdd = false })
+            if (showAdd) AddTransactionDialog(existingCategories = transactions.map { it.category }.distinct(), onDismiss = { showAdd = false }, onSave = { type, amount, category, desc, notes, applyAll, dateMillis -> vm.add(type, amount, category, desc, notes, applyAll, dateMillis); showAdd = false })
             vm.message?.let { msg -> AlertDialog(onDismissRequest = vm::dismissMessage, confirmButton = { TextButton(onClick = vm::dismissMessage) { Text("حسناً") } }, text = { Text(msg) }) }
         }
     }
@@ -370,7 +370,28 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
                     Text("تاريخ العملية: " + java.text.SimpleDateFormat("yyyy/MM/dd", Locale("ar")).format(Date(selectedDate)))
                 }
                 OutlinedTextField(amount, { amount = it; error = null }, label = { Text("المبلغ") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-                OutlinedTextField(category, { category = it }, label = { Text("التصنيف") }, singleLine = true)
+                Box {
+            OutlinedTextField(
+                value = category,
+                onValueChange = { category = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("التصنيف") },
+                singleLine = true,
+                trailingIcon = {
+                    IconButton(onClick = { categoryMenuExpanded = true }) {
+                        Icon(Icons.Default.ArrowDropDown, contentDescription = "عرض التصنيفات")
+                    }
+                }
+            )
+            DropdownMenu(expanded = categoryMenuExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
+                categoryOptions.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option) },
+                        onClick = { category = option; categoryMenuExpanded = false }
+                    )
+                }
+            }
+        }
                 OutlinedTextField(description, { description = it }, label = { Text("الوصف") }, singleLine = true)
                 OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات") })
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -830,10 +851,17 @@ private fun decodeBankCsv(bytes: ByteArray): String {
     ) { DatePicker(state = state) }
 }
 
-@Composable private fun AddTransactionDialog(onDismiss: () -> Unit, onSave: (String, String, String, String, String, Boolean, Long) -> Unit) {
-    var type by remember { mutableStateOf("EXPENSE") }; var amount by remember { mutableStateOf("") }; var category by remember { mutableStateOf("طعام") }; var desc by remember { mutableStateOf("") }; var notes by remember { mutableStateOf("") }; var applyToMerchant by remember { mutableStateOf(false) }; var selectedDate by remember { mutableLongStateOf(System.currentTimeMillis()) }; var showDatePicker by remember { mutableStateOf(false) }; var showBulkConfirm by remember { mutableStateOf(false) }; var error by remember { mutableStateOf<String?>(null) }
+private fun defaultCategories(type: String): List<String> = if (type == "INCOME") {
+    listOf("راتب", "عمل تجاري", "عمل حر", "استثمار", "هدية", "أخرى")
+} else {
+    listOf("طعام", "مواصلات", "سكن", "تسوق", "صحة", "ترفيه", "تعليم", "فواتير", "أخرى")
+}
+
+@Composable private fun AddTransactionDialog(existingCategories: List<String>, onDismiss: () -> Unit, onSave: (String, String, String, String, String, Boolean, Long) -> Unit) {
+    var type by remember { mutableStateOf("EXPENSE") }; var amount by remember { mutableStateOf("") }; var category by remember { mutableStateOf("طعام") }; var categoryMenuExpanded by remember { mutableStateOf(false) }; var desc by remember { mutableStateOf("") }; var notes by remember { mutableStateOf("") }; var applyToMerchant by remember { mutableStateOf(false) }; var selectedDate by remember { mutableLongStateOf(System.currentTimeMillis()) }; var showDatePicker by remember { mutableStateOf(false) }; var showBulkConfirm by remember { mutableStateOf(false) }; var error by remember { mutableStateOf<String?>(null) }
+    val categoryOptions = (defaultCategories(type) + existingCategories).distinct().sorted()
     AlertDialog(onDismissRequest = onDismiss, title = { Text("إضافة عملية") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row { FilterChip(type == "EXPENSE", { type = "EXPENSE" }, label = { Text("مصروف") }); Spacer(Modifier.width(8.dp)); FilterChip(type == "INCOME", { type = "INCOME" }, label = { Text("دخل") }) }
+        Row { FilterChip(type == "EXPENSE", { type = "EXPENSE"; if (category !in defaultCategories(type)) category = "طعام" }, label = { Text("مصروف") }); Spacer(Modifier.width(8.dp)); FilterChip(type == "INCOME", { type = "INCOME"; if (category !in defaultCategories(type)) category = "راتب" }, label = { Text("دخل") }) }
         OutlinedButton(onClick = { showDatePicker = true }) { Text("تاريخ العملية: " + java.text.SimpleDateFormat("yyyy/MM/dd", Locale("ar")).format(Date(selectedDate))) }
         OutlinedTextField(amount, { amount = it }, label = { Text("المبلغ") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
         OutlinedTextField(category, { category = it }, label = { Text("التصنيف") }, singleLine = true)
