@@ -14,6 +14,29 @@ object FinanceCalculations {
             endExclusive.atStartOfDay(zone).toInstant().toEpochMilli()
     }
 
+    fun yearBounds(year: Int, zone: ZoneId = ZoneId.systemDefault()): Pair<Long, Long> {
+        val start = LocalDate.of(year, 1, 1)
+        val endExclusive = start.plusYears(1)
+        return start.atStartOfDay(zone).toInstant().toEpochMilli() to
+            endExclusive.atStartOfDay(zone).toInstant().toEpochMilli()
+    }
+
+    fun balanceBefore(rows: List<FinanceTransaction>, currency: String, endExclusive: Long): BigDecimal =
+        rows.asSequence()
+            .filter { it.currency == currency && it.dateMillis < endExclusive }
+            .fold(BigDecimal.ZERO) { total, item ->
+                val amount = item.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO
+                if (item.type == "INCOME") total + amount else total - amount
+            }
+
+    fun balanceBetween(rows: List<FinanceTransaction>, currency: String, startInclusive: Long, endExclusive: Long): BigDecimal =
+        rows.asSequence()
+            .filter { it.currency == currency && it.dateMillis >= startInclusive && it.dateMillis < endExclusive }
+            .fold(BigDecimal.ZERO) { total, item ->
+                val amount = item.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO
+                if (item.type == "INCOME") total + amount else total - amount
+            }
+
     fun periodBounds(period: String, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): Pair<Long, Long> {
         val start = when (period) {
             "اليوم" -> today
