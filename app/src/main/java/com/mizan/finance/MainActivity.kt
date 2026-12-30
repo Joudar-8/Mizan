@@ -44,9 +44,12 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     var budget by mutableStateOf(""); private set
     var message by mutableStateOf<String?>(null); private set
     init { viewModelScope.launch { currency = repo.primaryCurrency(); budget = repo.budget(repo.monthKey(), currency)?.amount ?: "" } }
-    fun add(type: String, amount: String, category: String, description: String, notes: String) = viewModelScope.launch {
-        runCatching { repo.add(FinanceTransaction(type = type, amount = amount.trim(), currency = currency, category = category, dateMillis = System.currentTimeMillis(), description = description, notes = notes)) }
-            .onSuccess { message = "تمت إضافة العملية" }.onFailure { message = it.message ?: "تعذر الحفظ" }
+    fun add(type: String, amount: String, category: String, description: String, notes: String, applyToMerchant: Boolean) = viewModelScope.launch {
+        runCatching {
+            repo.add(FinanceTransaction(type = type, amount = amount.trim(), currency = currency, category = category, dateMillis = System.currentTimeMillis(), description = description.trim(), notes = notes))
+            if (type == "INCOME" && applyToMerchant && description.isNotBlank()) repo.updateIncomeCategoryForMerchant(description, category)
+        }.onSuccess { message = if (type == "INCOME" && applyToMerchant && description.isNotBlank()) "تم حفظ الدخل وتحديث تصنيف العمليات السابقة من هذا التاجر" else "تمت إضافة العملية" }
+            .onFailure { message = it.message ?: "تعذر الحفظ" }
     }
     fun delete(item: FinanceTransaction) = viewModelScope.launch { repo.delete(item); message = "تم حذف العملية" }
     fun saveBudget(value: String) = viewModelScope.launch { runCatching { repo.setBudget(repo.monthKey(), value, currency); budget = value }.onFailure { message = it.message } }
@@ -86,7 +89,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
                     }
                 }
             }
-            if (showAdd) AddTransactionDialog(onDismiss = { showAdd = false }, onSave = { type, amount, category, desc, notes -> vm.add(type, amount, category, desc, notes); showAdd = false })
+            if (showAdd) AddTransactionDialog(onDismiss = { showAdd = false }, onSave = { type, amount, category, desc, notes, applyAll -> vm.add(type, amount, category, desc, notes, applyAll); showAdd = false })
             if (showBudget) BudgetDialog(vm.budget, { showBudget = false }) { vm.saveBudget(it); showBudget = false }
             vm.message?.let { msg -> AlertDialog(onDismissRequest = vm::dismissMessage, confirmButton = { TextButton(onClick = vm::dismissMessage) { Text("حسناً") } }, text = { Text(msg) }) }
         }
@@ -178,16 +181,22 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     }
 }
 
-@Composable private fun AddTransactionDialog(onDismiss: () -> Unit, onSave: (String, String, String, String, String) -> Unit) {
-    var type by remember { mutableStateOf("EXPENSE") }; var amount by remember { mutableStateOf("") }; var category by remember { mutableStateOf("طعام") }; var desc by remember { mutableStateOf("") }; var notes by remember { mutableStateOf("") }; var error by remember { mutableStateOf<String?>(null) }
+@Composable private fun AddTransactionDialog(onDismiss: () -> Unit, onSave: (String, String, String, String, String, Boolean) -> Unit) {
+    var type by remember { mutableStateOf("EXPENSE") }; var amount by remember { mutableStateOf("") }; var category by remember { mutableStateOf("طعام") }; var desc by remember { mutableStateOf("") }; var notes by remember { mutableStateOf("") }; var applyToMerchant by remember { mutableStateOf(false) }; var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("إضافة عملية") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row { FilterChip(type == "EXPENSE", { type = "EXPENSE" }, label = { Text("مصروف") }); Spacer(Modifier.width(8.dp)); FilterChip(type == "INCOME", { type = "INCOME" }, label = { Text("دخل") }) }
         OutlinedTextField(amount, { amount = it }, label = { Text("المبلغ") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
         OutlinedTextField(category, { category = it }, label = { Text("التصنيف") }, singleLine = true)
-        OutlinedTextField(desc, { desc = it }, label = { Text("الوصف") }, singleLine = true)
+        OutlinedTextField(desc, { desc = it }, label = { Text(if (type == "INCOME") "اسم التاجر / مصدر الدخل" else "الوصف") }, singleLine = true)
+        if (type == "INCOME" && desc.isNotBlank()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = applyToMerchant, onCheckedChange = { applyToMerchant = it })
+                Text("تطبيق هذا التصنيف على كل الدخل السابق من هذا التاجر")
+            }
+        }
         OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات") })
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    } }, confirmButton = { TextButton(onClick = { if (amount.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } != true) error = "أدخل مبلغاً صحيحاً" else onSave(type, amount, category.ifBlank { "أخرى" }, desc, notes) }) { Text("حفظ") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
+    } }, confirmButton = { TextButton(onClick = { if (amount.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } != true) error = "أدخل مبلغاً صحيحاً" else onSave(type, amount, category.ifBlank { "أخرى" }, desc, notes, applyToMerchant) }) { Text("حفظ") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
 }
 
 @Composable private fun BudgetDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) { var value by remember { mutableStateOf(current) }; AlertDialog(onDismissRequest = onDismiss, title = { Text("الميزانية") }, text = { OutlinedTextField(value, { value = it }, label = { Text("المبلغ") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)) }, confirmButton = { TextButton(onClick = { onSave(value) }) { Text("حفظ") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }) }
