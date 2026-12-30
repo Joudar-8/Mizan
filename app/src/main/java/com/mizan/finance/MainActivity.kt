@@ -24,6 +24,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewModelScope
 import com.mizan.finance.data.*
 import com.mizan.finance.domain.FinanceRepository
+import com.mizan.finance.domain.FinanceCalculations
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
