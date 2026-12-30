@@ -99,7 +99,7 @@ class FinanceRepository(private val dao: FinanceDao) {
     suspend fun budget(month: String, currency: String) = dao.getBudget(month, currency)
     suspend fun primaryCurrency(): String = dao.getSetting("primary_currency")?.value ?: "EUR"
     suspend fun darkMode(): Boolean = dao.getSetting("dark_mode")?.value?.toBooleanStrictOrNull() ?: false
-    suspend fun setDarkMode(enabled: Boolean) = dao.putSetting(AppSetting("dark_mode", enabled.toString()))
+    suspend fun persistDarkMode(enabled: Boolean) = dao.putSetting(AppSetting("dark_mode", enabled.toString()))
     suspend fun setPrimaryCurrency(code: String) = dao.putSetting(AppSetting("primary_currency", code))
     suspend fun setRate(from: String, to: String, rate: String) {
         require(rate.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } == true) { "سعر الصرف يجب أن يكون أكبر من صفر" }
