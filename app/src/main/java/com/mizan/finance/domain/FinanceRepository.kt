@@ -43,14 +43,26 @@ class FinanceRepository(private val dao: FinanceDao) {
     }
 
 
-    suspend fun stageFioStatement(rows: List<ParsedFioTransaction>): Pair<Int, Int> {
-        require(rows.isNotEmpty()) { "لم يتم العثور على عمليات قابلة للاستيراد في كشف Fio" }
-        val connectionId = dao.findBankConnection("fio", "fio-csv")?.id
+    suspend fun stageFioStatement(rows: List<ParsedFioTransaction>): Pair<Int, Int> =
+        stageBankStatement("fio", "Fio banka", rows)
+
+    suspend fun stageRevolutStatement(rows: List<ParsedFioTransaction>): Pair<Int, Int> =
+        stageBankStatement("revolut", "Revolut", rows)
+
+    private suspend fun stageBankStatement(
+        providerId: String,
+        institutionName: String,
+        rows: List<ParsedFioTransaction>
+    ): Pair<Int, Int> {
+        require(providerId in setOf("fio", "revolut")) { "مزود CSV غير مدعوم" }
+        require(rows.isNotEmpty()) { "لم يتم العثور على عمليات قابلة للاستيراد في كشف $institutionName" }
+        val institutionId = "$providerId-csv"
+        val connectionId = dao.findBankConnection(providerId, institutionId)?.id
             ?: dao.insertBankConnection(
                 BankConnectionEntity(
-                    providerId = "fio",
-                    institutionId = "fio-csv",
-                    institutionName = "Fio banka",
+                    providerId = providerId,
+                    institutionId = institutionId,
+                    institutionName = institutionName,
                     accountReference = "CSV statement",
                     accountName = "استيراد كشف حساب",
                     currency = rows.first().currency,
