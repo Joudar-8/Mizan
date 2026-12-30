@@ -11,8 +11,16 @@ class FinanceRepository(private val dao: FinanceDao) {
     val transactions: Flow<List<FinanceTransaction>> = dao.observeTransactions()
     suspend fun backupSnapshot(): FinanceBackupSnapshot = dao.createBackupSnapshot()
     suspend fun restoreBackup(snapshot: FinanceBackupSnapshot) { dao.restoreBackupSnapshot(snapshot) }
-    suspend fun add(item: FinanceTransaction) { require(item.amount.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } == true) { "أدخل مبلغاً صحيحاً أكبر من صفر" }; dao.insertTransaction(item) }
-    suspend fun update(item: FinanceTransaction) { require(item.amount.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } == true); dao.updateTransaction(item) }
+    suspend fun add(item: FinanceTransaction) {
+        val amount = AmountParser.parse(item.amount)?.takeIf { it > BigDecimal.ZERO }
+            ?: throw IllegalArgumentException("أدخل مبلغاً صحيحاً أكبر من صفر")
+        dao.insertTransaction(item.copy(amount = amount.toPlainString()))
+    }
+    suspend fun update(item: FinanceTransaction) {
+        val amount = AmountParser.parse(item.amount)?.takeIf { it > BigDecimal.ZERO }
+            ?: throw IllegalArgumentException("أدخل مبلغاً صحيحاً أكبر من صفر")
+        dao.updateTransaction(item.copy(amount = amount.toPlainString()))
+    }
     suspend fun delete(item: FinanceTransaction) = dao.deleteTransaction(item)
     suspend fun deleteTransactions(ids: List<Long>): Int {
         require(ids.isNotEmpty()) { "اختر عملية واحدة على الأقل للحذف" }
@@ -84,11 +92,14 @@ class FinanceRepository(private val dao: FinanceDao) {
     }
 
     suspend fun setBudget(month: String, amount: String, currency: String) {
-        require(amount.toBigDecimalOrNull()?.let { it >= BigDecimal.ZERO } == true) { "قيمة الميزانية غير صحيحة" }
-        dao.putBudget(MonthlyBudget(month, amount, currency))
+        val parsed = AmountParser.parse(amount)?.takeIf { it >= BigDecimal.ZERO }
+            ?: throw IllegalArgumentException("قيمة الميزانية غير صحيحة")
+        dao.putBudget(MonthlyBudget(month, parsed.toPlainString(), currency))
     }
     suspend fun budget(month: String, currency: String) = dao.getBudget(month, currency)
     suspend fun primaryCurrency(): String = dao.getSetting("primary_currency")?.value ?: "EUR"
+    suspend fun darkMode(): Boolean = dao.getSetting("dark_mode")?.value?.toBooleanStrictOrNull() ?: false
+    suspend fun setDarkMode(enabled: Boolean) = dao.putSetting(AppSetting("dark_mode", enabled.toString()))
     suspend fun setPrimaryCurrency(code: String) = dao.putSetting(AppSetting("primary_currency", code))
     suspend fun setRate(from: String, to: String, rate: String) {
         require(rate.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } == true) { "سعر الصرف يجب أن يكون أكبر من صفر" }

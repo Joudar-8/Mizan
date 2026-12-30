@@ -50,7 +50,9 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     var currency by mutableStateOf("EUR"); private set
     var budget by mutableStateOf(""); private set
     var message by mutableStateOf<String?>(null); private set
-    init { viewModelScope.launch { currency = repo.primaryCurrency(); budget = repo.budget(repo.monthKey(), currency)?.amount ?: "" } }
+    var darkMode by mutableStateOf(false); private set
+    init { viewModelScope.launch { currency = repo.primaryCurrency(); budget = repo.budget(repo.monthKey(), currency)?.amount ?: ""; darkMode = repo.darkMode() } }
+    fun setDarkMode(enabled: Boolean) { darkMode = enabled; viewModelScope.launch { repo.setDarkMode(enabled) } }
     fun add(type: String, amount: String, category: String, description: String, notes: String, applyToMerchant: Boolean, dateMillis: Long) = viewModelScope.launch {
         runCatching {
             repo.add(FinanceTransaction(type = type, amount = amount.trim(), currency = currency, category = category, dateMillis = dateMillis, description = description.trim(), notes = notes))
@@ -120,20 +122,20 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     var period by remember { mutableStateOf("اليوم") }
     var showAdd by remember { mutableStateOf(false) }
     var showBudget by remember { mutableStateOf(false) }
-    var dark by remember { mutableStateOf(false) }
+    val dark = vm.darkMode
     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
         CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) {
-            Scaffold(topBar = { TopAppBar(title = { Text("ميزان", fontWeight = FontWeight.Bold) }, actions = { IconButton(onClick = { tab = 5 }) { Icon(Icons.Default.Settings, "الإعدادات") }; IconButton(onClick = { dark = !dark }) { Icon(Icons.Default.Brightness6, "المظهر") } }) },
+            Scaffold(topBar = { TopAppBar(title = { Text("ميزان", fontWeight = FontWeight.Bold) }, actions = { IconButton(onClick = { tab = 5 }) { Icon(Icons.Default.Settings, "الإعدادات") }; IconButton(onClick = { vm.setDarkMode(!dark) }) { Icon(Icons.Default.Brightness6, "المظهر") } }) },
                 bottomBar = { NavigationBar { listOf("الرئيسية", "العمليات", "الميزانية", "التقارير", "البنوك").forEachIndexed { i, label -> NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(listOf(Icons.Default.Home, Icons.Default.ReceiptLong, Icons.Default.AccountBalanceWallet, Icons.Default.BarChart, Icons.Default.AccountBalance)[i], null) }, label = { Text(label) }) } } },
                 floatingActionButton = { if (tab == 0 || tab == 1) FloatingActionButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, "إضافة") } }) { padding ->
                 Box(Modifier.padding(padding).fillMaxSize()) {
                     when(tab) {
                         0 -> Dashboard(vm, transactions, period, { period = it }, { showAdd = true })
                         1 -> TransactionsScreen(vm, transactions)
-                        2 -> BudgetScreen(vm)
+                        2 -> BudgetScreen(vm, transactions)
                         3 -> ReportsScreen(vm, transactions)
                         4 -> BankAccountsScreen(vm, bankConnections, pendingBankReviews)
-                        else -> SettingsScreen(vm, dark) { dark = it }
+                        else -> SettingsScreen(vm, dark) { vm.setDarkMode(it) }
                     }
                 }
             }
@@ -325,7 +327,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
                 Text(item.description.ifBlank { item.category }, fontWeight = FontWeight.SemiBold)
                 Text("${item.category} • ${java.text.SimpleDateFormat("yyyy/MM/dd", Locale("ar")).format(Date(item.dateMillis))}", style = MaterialTheme.typography.bodySmall)
             }
-            Text((if(item.type == "INCOME") "+" else "−") + money(item.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO, item.currency), fontWeight = FontWeight.Bold)
+            Text((if(item.type == "INCOME") "+" else "−") + money(item.AmountParser.parse(amount) ?: BigDecimal.ZERO, item.currency), fontWeight = FontWeight.Bold)
             if (showDelete) {
                 IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "تعديل") }
                 IconButton(onClick = onDelete) { Icon(Icons.Default.DeleteOutline, "حذف") }
@@ -366,12 +368,12 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
         },
         confirmButton = {
             TextButton(onClick = {
-                if (amount.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } != true) {
+                if (AmountParser.parse(amount)?.let { it > BigDecimal.ZERO } != true) {
                     error = "أدخل مبلغاً صحيحاً أكبر من صفر"
                 } else if (category.isBlank()) {
                     error = "التصنيف مطلوب"
                 } else {
-                    onSave(item.copy(amount = amount.trim(), category = category.trim(), description = description.trim(), notes = notes.trim(), dateMillis = selectedDate))
+                    onSave(item.copy(amount = AmountParser.parse(amount)!!.toPlainString(), category = category.trim(), description = description.trim(), notes = notes.trim(), dateMillis = selectedDate))
                 }
             }) { Text("حفظ التعديلات") }
         },
@@ -386,9 +388,9 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     }
 }
 
-@Composable private fun BudgetScreen(vm: FinanceViewModel) {
-    val (_, expense) = vm.totals("الشهر")
-    val budget = vm.budget.toBigDecimalOrNull() ?: BigDecimal.ZERO
+@Composable private fun BudgetScreen(vm: FinanceViewModel, transactions: List<FinanceTransaction>) {
+    val (_, expense) = vm.totals("الشهر", transactions)
+    val budget = AmountParser.parse(vm.budget) ?: BigDecimal.ZERO
     val rawRatio = if (budget > BigDecimal.ZERO) (expense.toFloat() / budget.toFloat()).coerceAtLeast(0f) else 0f
     val ratio = rawRatio.coerceIn(0f, 1f)
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -632,7 +634,7 @@ private fun ReportBar(label: String, value: BigDecimal, maximum: BigDecimal, col
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(review.transaction.description.ifBlank { "عملية مصرفية" }, fontWeight = FontWeight.Bold)
                         Text(review.institutionName + " • " + review.transaction.currency + " • " + java.text.SimpleDateFormat("yyyy/MM/dd", Locale("ar")).format(Date(review.transaction.bookingDateMillis)), style = MaterialTheme.typography.bodySmall)
-                        Text((if (review.transaction.direction == "INCOME") "+" else "−") + money(review.transaction.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO, review.transaction.currency), fontWeight = FontWeight.Bold)
+                        Text((if (review.transaction.direction == "INCOME") "+" else "−") + money(AmountParser.parse(review.transaction.amount) ?: BigDecimal.ZERO, review.transaction.currency), fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { vm.importBankReview(review.transaction.id) }, modifier = Modifier.weight(1f)) { Text("استيراد إلى ميزان") }
                             OutlinedButton(onClick = { vm.ignoreBankReview(review.transaction.id) }, modifier = Modifier.weight(1f)) { Text("تجاهل") }
@@ -776,7 +778,7 @@ private fun ReportBar(label: String, value: BigDecimal, maximum: BigDecimal, col
         }
         OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات") })
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    } }, confirmButton = { TextButton(onClick = { if (amount.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } != true) error = "أدخل مبلغاً صحيحاً" else if (type == "INCOME" && applyToMerchant && desc.isNotBlank()) showBulkConfirm = true else onSave(type, amount, category.ifBlank { "أخرى" }, desc, notes, false, selectedDate) }) { Text("حفظ") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
+    } }, confirmButton = { TextButton(onClick = { if (AmountParser.parse(amount)?.let { it > BigDecimal.ZERO } != true) error = "أدخل مبلغاً صحيحاً" else if (type == "INCOME" && applyToMerchant && desc.isNotBlank()) showBulkConfirm = true else onSave(type, amount, category.ifBlank { "أخرى" }, desc, notes, false, selectedDate) }) { Text("حفظ") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
     if (showDatePicker) { MizanDatePickerDialog(initialDateMillis = selectedDate, onDismiss = { showDatePicker = false }, onSelect = { selectedDate = it; showDatePicker = false }) }
     if (showBulkConfirm) AlertDialog(onDismissRequest = { showBulkConfirm = false }, title = { Text("تأكيد تحديث التصنيفات") }, text = { Text("سيتم تغيير تصنيف جميع عمليات الدخل السابقة والحالية المسجلة باسم هذا التاجر إلى «${category.ifBlank { "أخرى" }}». هل تريد المتابعة؟") }, confirmButton = { TextButton(onClick = { showBulkConfirm = false; onSave(type, amount, category.ifBlank { "أخرى" }, desc, notes, true, selectedDate) }) { Text("تأكيد وتحديث الكل") } }, dismissButton = { TextButton(onClick = { showBulkConfirm = false }) { Text("العودة") } })
 }
