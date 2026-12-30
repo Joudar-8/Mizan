@@ -413,8 +413,25 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
         if (ratio >= 1f && budget > BigDecimal.ZERO) Text("تجاوزت الميزانية الشهرية.", color = MaterialTheme.colorScheme.error)
         else if (ratio >= .8f) Text("تنبيه: وصلت إلى 80% من الميزانية.", color = MaterialTheme.colorScheme.error)
         var draft by remember(vm.budget) { mutableStateOf(vm.budget) }
-        OutlinedTextField(value = draft, onValueChange = { draft = it }, label = { Text("ميزانية الشهر (${vm.currency})") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-        Button(onClick = { vm.saveBudget(draft) }, modifier = Modifier.fillMaxWidth()) { Text("حفظ الميزانية") }
+        var budgetError by remember { mutableStateOf<String?>(null) }
+        OutlinedTextField(
+            value = draft,
+            onValueChange = { draft = it; budgetError = null },
+            label = { Text("ميزانية الشهر (${vm.currency})") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            isError = budgetError != null,
+            supportingText = { budgetError?.let { Text(it) } },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Button(onClick = {
+            val parsed = AmountParser.parse(draft)
+            if (parsed == null || parsed < BigDecimal.ZERO) {
+                budgetError = "أدخل مبلغاً صحيحاً، ويمكن استخدام الفاصلة أو النقطة العشرية"
+            } else {
+                budgetError = null
+                vm.saveBudget(parsed.toPlainString())
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text("حفظ الميزانية") }
     }
 }
 
@@ -427,32 +444,38 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     var showDatePicker by remember { mutableStateOf(false) }
     val rows = transactions
     val zone = ZoneId.systemDefault()
-    val availableYears = (rows.map { Instant.ofEpochMilli(it.dateMillis).atZone(zone).year } + java.time.Year.now().value).distinct().sortedDescending()
-    val yearBounds = FinanceCalculations.yearBounds(selectedYear, zone)
-    val previousYearBounds = FinanceCalculations.yearBounds(selectedYear - 1, zone)
-    val yearIncome = FinanceCalculations.sum(rows, "INCOME", vm.currency, yearBounds.first, yearBounds.second)
-    val yearExpense = FinanceCalculations.sum(rows, "EXPENSE", vm.currency, yearBounds.first, yearBounds.second)
-    val previousYearIncome = FinanceCalculations.sum(rows, "INCOME", vm.currency, previousYearBounds.first, previousYearBounds.second)
-    val previousYearExpense = FinanceCalculations.sum(rows, "EXPENSE", vm.currency, previousYearBounds.first, previousYearBounds.second)
-    val reportDate = Instant.ofEpochMilli(selectedDateMillis).atZone(zone).toLocalDate()
-    val dateStart = reportDate.atStartOfDay(zone).toInstant().toEpochMilli()
-    val dateEnd = reportDate.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-    val dateIncome = FinanceCalculations.sum(rows, "INCOME", vm.currency, dateStart, dateEnd)
-    val dateExpense = FinanceCalculations.sum(rows, "EXPENSE", vm.currency, dateStart, dateEnd)
-    val balanceAtDate = FinanceCalculations.balanceBefore(rows, vm.currency, dateEnd)
-    val annualSummaries = availableYears.map { year ->
-        val bounds = FinanceCalculations.yearBounds(year, zone)
-        val income = FinanceCalculations.sum(rows, "INCOME", vm.currency, bounds.first, bounds.second)
-        val expense = FinanceCalculations.sum(rows, "EXPENSE", vm.currency, bounds.first, bounds.second)
-        Triple(year, income, expense)
+    val availableYears = remember(rows) {
+        (rows.map { Instant.ofEpochMilli(it.dateMillis).atZone(zone).year } + java.time.Year.now().value).distinct().sortedDescending()
     }
-    val monthCurrentBounds = FinanceCalculations.monthBounds(0, java.time.LocalDate.now(), zone)
-    val monthPreviousBounds = FinanceCalculations.monthBounds(-1, java.time.LocalDate.now(), zone)
-    val monthIncome = FinanceCalculations.sum(rows, "INCOME", vm.currency, monthCurrentBounds.first, monthCurrentBounds.second)
-    val monthExpense = FinanceCalculations.sum(rows, "EXPENSE", vm.currency, monthCurrentBounds.first, monthCurrentBounds.second)
-    val previousMonthExpense = FinanceCalculations.sum(rows, "EXPENSE", vm.currency, monthPreviousBounds.first, monthPreviousBounds.second)
-    val categoryGroups = FinanceCalculations.expenseByCategory(rows, vm.currency, monthCurrentBounds.first, monthCurrentBounds.second)
-        .toList().sortedByDescending { it.second }
+    val yearBounds = remember(selectedYear, zone) { FinanceCalculations.yearBounds(selectedYear, zone) }
+    val previousYearBounds = remember(selectedYear, zone) { FinanceCalculations.yearBounds(selectedYear - 1, zone) }
+    val yearIncome = remember(rows, vm.currency, yearBounds) { FinanceCalculations.sum(rows, "INCOME", vm.currency, yearBounds.first, yearBounds.second) }
+    val yearExpense = remember(rows, vm.currency, yearBounds) { FinanceCalculations.sum(rows, "EXPENSE", vm.currency, yearBounds.first, yearBounds.second) }
+    val previousYearIncome = remember(rows, vm.currency, previousYearBounds) { FinanceCalculations.sum(rows, "INCOME", vm.currency, previousYearBounds.first, previousYearBounds.second) }
+    val previousYearExpense = remember(rows, vm.currency, previousYearBounds) { FinanceCalculations.sum(rows, "EXPENSE", vm.currency, previousYearBounds.first, previousYearBounds.second) }
+    val reportDate = remember(selectedDateMillis, zone) { Instant.ofEpochMilli(selectedDateMillis).atZone(zone).toLocalDate() }
+    val dateStart = remember(reportDate, zone) { reportDate.atStartOfDay(zone).toInstant().toEpochMilli() }
+    val dateEnd = remember(reportDate, zone) { reportDate.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() }
+    val dateIncome = remember(rows, vm.currency, dateStart, dateEnd) { FinanceCalculations.sum(rows, "INCOME", vm.currency, dateStart, dateEnd) }
+    val dateExpense = remember(rows, vm.currency, dateStart, dateEnd) { FinanceCalculations.sum(rows, "EXPENSE", vm.currency, dateStart, dateEnd) }
+    val balanceAtDate = remember(rows, vm.currency, dateEnd) { FinanceCalculations.balanceBefore(rows, vm.currency, dateEnd) }
+    val annualSummaries = remember(rows, availableYears, vm.currency, zone) {
+        availableYears.map { year ->
+            val bounds = FinanceCalculations.yearBounds(year, zone)
+            val income = FinanceCalculations.sum(rows, "INCOME", vm.currency, bounds.first, bounds.second)
+            val expense = FinanceCalculations.sum(rows, "EXPENSE", vm.currency, bounds.first, bounds.second)
+            Triple(year, income, expense)
+        }
+    }
+    val monthCurrentBounds = remember(zone) { FinanceCalculations.monthBounds(0, java.time.LocalDate.now(), zone) }
+    val monthPreviousBounds = remember(zone) { FinanceCalculations.monthBounds(-1, java.time.LocalDate.now(), zone) }
+    val monthIncome = remember(rows, vm.currency, monthCurrentBounds) { FinanceCalculations.sum(rows, "INCOME", vm.currency, monthCurrentBounds.first, monthCurrentBounds.second) }
+    val monthExpense = remember(rows, vm.currency, monthCurrentBounds) { FinanceCalculations.sum(rows, "EXPENSE", vm.currency, monthCurrentBounds.first, monthCurrentBounds.second) }
+    val previousMonthExpense = remember(rows, vm.currency, monthPreviousBounds) { FinanceCalculations.sum(rows, "EXPENSE", vm.currency, monthPreviousBounds.first, monthPreviousBounds.second) }
+    val categoryGroups = remember(rows, vm.currency, monthCurrentBounds) {
+        FinanceCalculations.expenseByCategory(rows, vm.currency, monthCurrentBounds.first, monthCurrentBounds.second)
+            .toList().sortedByDescending { it.second }
+    }
 
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("التقارير والتحليل", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
