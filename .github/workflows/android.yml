@@ -45,7 +45,6 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
       - name: Launch app and run UI smoke tests on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
-        continue-on-error: true
         with:
           api-level: 35
           arch: x86_64
