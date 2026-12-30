@@ -2,6 +2,8 @@ package com.mizan.finance
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -56,6 +58,11 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     fun delete(item: FinanceTransaction) = viewModelScope.launch { repo.delete(item); message = "تم حذف العملية" }
     fun saveBudget(value: String) = viewModelScope.launch { runCatching { repo.setBudget(repo.monthKey(), value, currency); budget = value }.onFailure { message = it.message } }
     fun changeCurrency(code: String) = viewModelScope.launch { repo.setPrimaryCurrency(code); currency = code; budget = repo.budget(repo.monthKey(), code)?.amount ?: "" }
+    fun importFioCsv(csv: String) = viewModelScope.launch {
+        runCatching { repo.stageFioStatement(FioCsvParser.parse(csv)) }
+            .onSuccess { (count, duplicates) -> message = "تمت إضافة $count عملية للمراجعة، وتم تجاوز $duplicates عملية مكررة" }
+            .onFailure { message = it.message ?: "تعذر قراءة كشف Fio" }
+    }
     fun importBankReview(id: Long) = viewModelScope.launch { runCatching { repo.importStagedBankTransaction(id) }.onSuccess { message = if (it) "تم استيراد العملية إلى سجل ميزان" else "هذه العملية لم تعد معلّقة أو سبق استيرادها" }.onFailure { message = it.message ?: "تعذر استيراد العملية" } }
     fun ignoreBankReview(id: Long) = viewModelScope.launch { runCatching { repo.ignoreStagedBankTransaction(id) }.onSuccess { message = "تم تجاهل العملية المصرفية" }.onFailure { message = it.message ?: "تعذر تجاهل العملية" } }
     fun dismissMessage() { message = null }
@@ -176,6 +183,16 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
 
 
 @Composable private fun BankAccountsScreen(vm: FinanceViewModel) {
+    val context = LocalContext.current
+    val fioCsvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: throw IllegalStateException("تعذر فتح الملف المحدد")
+            }.onSuccess(vm::importFioCsv)
+                .onFailure { vm.dismissMessage() }
+        }
+    }
     LazyColumn(
         Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -197,7 +214,14 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
             }
         }
         item { Text("البنوك ذات الأولوية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-        item { BankProviderCard("Fio banka", "واجهة Fio API مخصصة لكشوف الحسابات والمعاملات.", "الاتصال المباشر قيد التطوير") }
+        item {
+            BankProviderCard("Fio banka", "يمكنك حالياً استيراد ملف CSV الذي تصدّره من Fio. الاتصال التلقائي عبر API يحتاج إعداداً آمناً منفصلاً.", "استيراد CSV متاح")
+            Button(onClick = { fioCsvPicker.launch(arrayOf("text/*", "text/csv", "application/vnd.ms-excel")) }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.UploadFile, null)
+                Spacer(Modifier.width(8.dp))
+                Text("اختيار كشف حساب Fio بصيغة CSV")
+            }
+        }
         item { BankProviderCard("Revolut", "يتطلب موافقة Open Banking وتكاملاً خلفياً آمناً.", "بانتظار إعداد مزود Open Banking") }
         item { BankProviderCard("البنوك الأوروبية الأخرى", "سيتم دعمها عبر مزود تجميع مصرفي بعد التحقق من التغطية.", "لم يتم اختيار المزود النهائي") }
         item { Text("عمليات بانتظار المراجعة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }

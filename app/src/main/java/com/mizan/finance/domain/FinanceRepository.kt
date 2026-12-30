@@ -28,6 +28,40 @@ class FinanceRepository(private val dao: FinanceDao) {
         return dao.insertBankConnection(connection)
     }
 
+
+    suspend fun stageFioStatement(rows: List<ParsedFioTransaction>): Pair<Int, Int> {
+        require(rows.isNotEmpty()) { "لم يتم العثور على عمليات قابلة للاستيراد في كشف Fio" }
+        val connectionId = dao.findBankConnection("fio", "fio-csv")?.id
+            ?: dao.insertBankConnection(
+                BankConnectionEntity(
+                    providerId = "fio",
+                    institutionId = "fio-csv",
+                    institutionName = "Fio banka",
+                    accountReference = "CSV statement",
+                    accountName = "استيراد كشف حساب",
+                    currency = rows.first().currency,
+                    connectionStatus = "STATEMENT_IMPORT"
+                )
+            )
+        var imported = 0
+        var duplicates = 0
+        rows.forEach { row ->
+            val inserted = stageBankTransaction(
+                BankImportedTransactionEntity(
+                    bankConnectionId = connectionId,
+                    providerTransactionId = row.providerTransactionId,
+                    amount = row.amount,
+                    currency = row.currency,
+                    direction = row.direction,
+                    description = row.description,
+                    bookingDateMillis = row.bookingDateMillis
+                )
+            )
+            if (inserted) imported++ else duplicates++
+        }
+        return imported to duplicates
+    }
+
     suspend fun stageBankTransaction(item: BankImportedTransactionEntity): Boolean {
         require(item.amount.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } == true) { "مبلغ العملية المصرفية غير صحيح" }
         require(item.direction in setOf("INCOME", "EXPENSE")) { "اتجاه العملية غير صحيح" }

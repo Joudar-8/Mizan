@@ -16,6 +16,7 @@ interface FinanceDao {
     @Update suspend fun updateBankConnection(item: BankConnectionEntity)
     @Delete suspend fun deleteBankConnection(item: BankConnectionEntity)
     @Query("SELECT * FROM bank_connections WHERE id = :id LIMIT 1") suspend fun getBankConnection(id: Long): BankConnectionEntity?
+    @Query("SELECT * FROM bank_connections WHERE providerId = :providerId AND institutionId = :institutionId LIMIT 1") suspend fun findBankConnection(providerId: String, institutionId: String): BankConnectionEntity?
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertBankImportedTransaction(item: BankImportedTransactionEntity): Long
     @Query("SELECT * FROM bank_imported_transactions WHERE id = :id LIMIT 1") suspend fun getBankImportedTransaction(id: Long): BankImportedTransactionEntity?
     @Query("SELECT COUNT(*) FROM bank_imported_transactions WHERE bankConnectionId = :connectionId") suspend fun countBankImportedTransactions(connectionId: Long): Int
