@@ -9,8 +9,23 @@ interface FinanceDao {
     @Query("SELECT * FROM transactions WHERE id = :id") suspend fun getTransaction(id: Long): FinanceTransaction?
     @Insert suspend fun insertTransaction(item: FinanceTransaction): Long
     @Update suspend fun updateTransaction(item: FinanceTransaction)
-    @Delete suspend fun deleteTransaction(item: FinanceTransaction)
-    @Query("DELETE FROM transactions WHERE id IN (:ids)") suspend fun deleteTransactions(ids: List<Long>): Int
+    @Delete suspend fun deleteTransactionRow(item: FinanceTransaction)
+    @Query("DELETE FROM transactions WHERE id IN (:ids)") suspend fun deleteTransactionRows(ids: List<Long>): Int
+    @Query("UPDATE bank_imported_transactions SET importStatus = 'PENDING', financeTransactionId = NULL WHERE financeTransactionId IN (:ids)")
+    suspend fun unlinkDeletedLedgerTransactions(ids: List<Long>)
+
+    @Transaction
+    suspend fun deleteTransaction(item: FinanceTransaction) {
+        unlinkDeletedLedgerTransactions(listOf(item.id))
+        deleteTransactionRow(item)
+    }
+
+    @Transaction
+    suspend fun deleteTransactions(ids: List<Long>): Int {
+        if (ids.isEmpty()) return 0
+        unlinkDeletedLedgerTransactions(ids)
+        return deleteTransactionRows(ids)
+    }
     @Query("UPDATE transactions SET category = :category WHERE type = 'INCOME' AND LOWER(TRIM(description)) = LOWER(TRIM(:merchant))") suspend fun updateIncomeCategoryForMerchant(merchant: String, category: String): Int
     @Query("SELECT * FROM bank_connections ORDER BY createdAt DESC") fun observeBankConnections(): Flow<List<BankConnectionEntity>>
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertBankConnection(item: BankConnectionEntity): Long

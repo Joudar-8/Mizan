@@ -99,13 +99,13 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
             }
             .onFailure { message = it.message ?: "تعذرت استعادة النسخة الاحتياطية" }
     }
-    fun totals(period: String): Pair<BigDecimal, BigDecimal> {
+    fun totals(period: String, rows: List<FinanceTransaction>): Pair<BigDecimal, BigDecimal> {
         val bounds = FinanceCalculations.periodBounds(period)
-        val income = FinanceCalculations.sum(transactions.value, "INCOME", currency, bounds.first, bounds.second)
-        val expense = FinanceCalculations.sum(transactions.value, "EXPENSE", currency, bounds.first, bounds.second)
+        val income = FinanceCalculations.sum(rows, "INCOME", currency, bounds.first, bounds.second)
+        val expense = FinanceCalculations.sum(rows, "EXPENSE", currency, bounds.first, bounds.second)
         return income to expense
     }
-    fun balance(): BigDecimal = FinanceCalculations.balance(transactions.value, currency)
+    fun balance(rows: List<FinanceTransaction>): BigDecimal = FinanceCalculations.balance(rows, currency)
     companion object { fun factory(repo: FinanceRepository) = object : ViewModelProvider.Factory { @Suppress("UNCHECKED_CAST") override fun <T : ViewModel> create(modelClass: Class<T>): T = FinanceViewModel(repo) as T } }
 }
 
@@ -113,6 +113,9 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
 @Composable fun MizanApp() {
     val context = LocalContext.current
     val vm: FinanceViewModel = viewModel(factory = FinanceViewModel.factory(FinanceRepository(MizanDatabase.get(context).financeDao())))
+    val transactions by vm.transactions.collectAsState()
+    val bankConnections by vm.bankConnections.collectAsState()
+    val pendingBankReviews by vm.pendingBankReviews.collectAsState()
     var tab by remember { mutableStateOf(0) }
     var period by remember { mutableStateOf("اليوم") }
     var showAdd by remember { mutableStateOf(false) }
@@ -125,11 +128,11 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
                 floatingActionButton = { if (tab == 0 || tab == 1) FloatingActionButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, "إضافة") } }) { padding ->
                 Box(Modifier.padding(padding).fillMaxSize()) {
                     when(tab) {
-                        0 -> Dashboard(vm, period, { period = it }, { showAdd = true })
-                        1 -> TransactionsScreen(vm)
+                        0 -> Dashboard(vm, transactions, period, { period = it }, { showAdd = true })
+                        1 -> TransactionsScreen(vm, transactions)
                         2 -> BudgetScreen(vm)
-                        3 -> ReportsScreen(vm)
-                        4 -> BankAccountsScreen(vm)
+                        3 -> ReportsScreen(vm, transactions)
+                        4 -> BankAccountsScreen(vm, bankConnections, pendingBankReviews)
                         else -> SettingsScreen(vm, dark) { dark = it }
                     }
                 }
@@ -141,18 +144,18 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     }
 }
 
-@Composable private fun Dashboard(vm: FinanceViewModel, period: String, onPeriod: (String) -> Unit, onAdd: () -> Unit) {
-    val (income, expense) = vm.totals(period)
+@Composable private fun Dashboard(vm: FinanceViewModel, transactions: List<FinanceTransaction>, period: String, onPeriod: (String) -> Unit, onAdd: () -> Unit) {
+    val (income, expense) = vm.totals(period, transactions)
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("ملخصك المالي", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
         item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("اليوم", "الأسبوع", "الشهر").forEach { FilterChip(selected = period == it, onClick = { onPeriod(it) }, label = { Text(it) }) } } }
-        item { SummaryCard("إجمالي الرصيد", money(vm.balance(), vm.currency), "صافي جميع العمليات المسجلة", MaterialTheme.colorScheme.primaryContainer) }
+        item { SummaryCard("إجمالي الرصيد", money(vm.balance(transactions), vm.currency), "صافي جميع العمليات المسجلة", MaterialTheme.colorScheme.primaryContainer) }
         item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { SummaryCard("الدخل - $period", money(income, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer, Modifier.weight(1f)); SummaryCard("المصاريف - $period", money(expense, vm.currency), "", MaterialTheme.colorScheme.errorContainer, Modifier.weight(1f)) } }
         item { SummaryCard("الصافي - $period", money(income - expense, vm.currency), "الدخل ناقص المصروفات", MaterialTheme.colorScheme.tertiaryContainer) }
         item { Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("إضافة عملية جديدة") } }
         item { Text("آخر العمليات", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-        items(vm.transactions.value.take(5)) { TransactionRow(it, vm.currency, {}, showDelete = false) }
-        if (vm.transactions.value.isEmpty()) item { EmptyState("لا توجد عمليات بعد", "ابدأ بإضافة أول دخل أو مصروف.") }
+        items(transactions.take(5)) { TransactionRow(it, vm.currency, {}, showDelete = false) }
+        if (transactions.isEmpty()) item { EmptyState("لا توجد عمليات بعد", "ابدأ بإضافة أول دخل أو مصروف.") }
     }
 }
 
@@ -160,7 +163,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     Card(modifier, colors = CardDefaults.cardColors(containerColor = color), shape = RoundedCornerShape(18.dp)) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { Text(title, style = MaterialTheme.typography.titleSmall); Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall) } }
 }
 
-@Composable private fun TransactionsScreen(vm: FinanceViewModel) {
+@Composable private fun TransactionsScreen(vm: FinanceViewModel, transactions: List<FinanceTransaction>) {
     var filter by remember { mutableStateOf("الكل") }
     var dateFilter by remember { mutableStateOf("كل الفترات") }
     var selectedCategory by remember { mutableStateOf("كل التصنيفات") }
@@ -172,8 +175,8 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     var editingTransaction by remember { mutableStateOf<FinanceTransaction?>(null) }
     val query = searchQuery.trim().lowercase(Locale.ROOT)
     val today = LocalDate.now()
-    val categories = vm.transactions.value.map { it.category }.filter { it.isNotBlank() }.distinct().sorted()
-    val rows = vm.transactions.value.filter { item ->
+    val categories = transactions.map { it.category }.filter { it.isNotBlank() }.distinct().sorted()
+    val rows = transactions.filter { item ->
         val itemDate = Instant.ofEpochMilli(item.dateMillis).atZone(ZoneId.systemDefault()).toLocalDate()
         val matchesType = filter == "الكل" || (filter == "الدخل" && item.type == "INCOME") || (filter == "المصروفات" && item.type == "EXPENSE")
         val matchesDate = when (dateFilter) {
@@ -404,13 +407,13 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun ReportsScreen(vm: FinanceViewModel) {
+@Composable private fun ReportsScreen(vm: FinanceViewModel, transactions: List<FinanceTransaction>) {
     var reportScope by remember { mutableStateOf("كل السنوات") }
     var selectedYear by remember { mutableIntStateOf(java.time.Year.now().value) }
     var yearMenuExpanded by remember { mutableStateOf(false) }
     var selectedDateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showDatePicker by remember { mutableStateOf(false) }
-    val rows = vm.transactions.value
+    val rows = transactions
     val zone = ZoneId.systemDefault()
     val availableYears = (rows.map { Instant.ofEpochMilli(it.dateMillis).atZone(zone).year } + java.time.Year.now().value).distinct().sortedDescending()
     val yearBounds = FinanceCalculations.yearBounds(selectedYear, zone)
@@ -578,7 +581,7 @@ private fun ReportBar(label: String, value: BigDecimal, maximum: BigDecimal, col
     }
 }
 
-@Composable private fun BankAccountsScreen(vm: FinanceViewModel) {
+@Composable private fun BankAccountsScreen(vm: FinanceViewModel, bankConnections: List<BankConnectionEntity>, pendingBankReviews: List<BankReviewItem>) {
     val context = LocalContext.current
     val fioCsvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -621,10 +624,10 @@ private fun ReportBar(label: String, value: BigDecimal, maximum: BigDecimal, col
         item { BankProviderCard("Revolut", "يتطلب موافقة Open Banking وتكاملاً خلفياً آمناً.", "بانتظار إعداد مزود Open Banking") }
         item { BankProviderCard("البنوك الأوروبية الأخرى", "سيتم دعمها عبر مزود تجميع مصرفي بعد التحقق من التغطية.", "لم يتم اختيار المزود النهائي") }
         item { Text("عمليات بانتظار المراجعة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-        if (vm.pendingBankReviews.value.isEmpty()) {
+        if (pendingBankReviews.isEmpty()) {
             item { EmptyState("لا توجد عمليات معلّقة", "ستظهر هنا العمليات بعد استيرادها من مزود مصرفي. لا يوجد اتصال مباشر مفعّل حالياً.") }
         } else {
-            items(vm.pendingBankReviews.value, key = { it.transaction.id }) { review ->
+            items(pendingBankReviews, key = { it.transaction.id }) { review ->
                 Card(shape = RoundedCornerShape(14.dp)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(review.transaction.description.ifBlank { "عملية مصرفية" }, fontWeight = FontWeight.Bold)
@@ -639,10 +642,10 @@ private fun ReportBar(label: String, value: BigDecimal, maximum: BigDecimal, col
             }
         }
         item { Text("الحسابات المحفوظة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-        if (vm.bankConnections.value.isEmpty()) {
+        if (bankConnections.isEmpty()) {
             item { EmptyState("لا توجد حسابات مصرفية مرتبطة", "ستظهر الحسابات هنا بعد إتمام ربط البنك بموافقتك.") }
         } else {
-            items(vm.bankConnections.value, key = { it.id }) { account ->
+            items(bankConnections, key = { it.id }) { account ->
                 Card {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(account.institutionName, fontWeight = FontWeight.Bold)
