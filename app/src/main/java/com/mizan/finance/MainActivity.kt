@@ -401,50 +401,121 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun ReportsScreen(vm: FinanceViewModel) {
-    val currentBounds = FinanceCalculations.monthBounds()
-    val previousBounds = FinanceCalculations.monthBounds(-1)
+    var reportScope by remember { mutableStateOf("كل السنوات") }
+    var selectedYear by remember { mutableIntStateOf(java.time.Year.now().value) }
+    var yearMenuExpanded by remember { mutableStateOf(false) }
+    var selectedDateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var showDatePicker by remember { mutableStateOf(false) }
     val rows = vm.transactions.value
-    val currentIncome = FinanceCalculations.sum(rows, "INCOME", vm.currency, currentBounds.first, currentBounds.second)
-    val currentExpense = FinanceCalculations.sum(rows, "EXPENSE", vm.currency, currentBounds.first, currentBounds.second)
-    val previousIncome = FinanceCalculations.sum(rows, "INCOME", vm.currency, previousBounds.first, previousBounds.second)
-    val previousExpense = FinanceCalculations.sum(rows, "EXPENSE", vm.currency, previousBounds.first, previousBounds.second)
-    val expenseDifference = currentExpense - previousExpense
-    val monthLabel = java.time.YearMonth.now().minusMonths(1).let { "${it.month.getDisplayName(java.time.format.TextStyle.FULL, Locale("ar"))} ${it.year}" }
-    val groups = FinanceCalculations.expenseByCategory(rows, vm.currency, currentBounds.first, currentBounds.second)
+    val zone = ZoneId.systemDefault()
+    val availableYears = (rows.map { Instant.ofEpochMilli(it.dateMillis).atZone(zone).year } + java.time.Year.now().value).distinct().sortedDescending()
+    val yearBounds = FinanceCalculations.yearBounds(selectedYear, zone)
+    val previousYearBounds = FinanceCalculations.yearBounds(selectedYear - 1, zone)
+    val yearIncome = FinanceCalculations.sum(rows, "INCOME", vm.currency, yearBounds.first, yearBounds.second)
+    val yearExpense = FinanceCalculations.sum(rows, "EXPENSE", vm.currency, yearBounds.first, yearBounds.second)
+    val previousYearIncome = FinanceCalculations.sum(rows, "INCOME", vm.currency, previousYearBounds.first, previousYearBounds.second)
+    val previousYearExpense = FinanceCalculations.sum(rows, "EXPENSE", vm.currency, previousYearBounds.first, previousYearBounds.second)
+    val reportDate = Instant.ofEpochMilli(selectedDateMillis).atZone(zone).toLocalDate()
+    val dateStart = reportDate.atStartOfDay(zone).toInstant().toEpochMilli()
+    val dateEnd = reportDate.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val dateIncome = FinanceCalculations.sum(rows, "INCOME", vm.currency, dateStart, dateEnd)
+    val dateExpense = FinanceCalculations.sum(rows, "EXPENSE", vm.currency, dateStart, dateEnd)
+    val balanceAtDate = FinanceCalculations.balanceBefore(rows, vm.currency, dateEnd)
+    val annualSummaries = availableYears.map { year ->
+        val bounds = FinanceCalculations.yearBounds(year, zone)
+        val income = FinanceCalculations.sum(rows, "INCOME", vm.currency, bounds.first, bounds.second)
+        val expense = FinanceCalculations.sum(rows, "EXPENSE", vm.currency, bounds.first, bounds.second)
+        Triple(year, income, expense)
+    }
+    val monthCurrentBounds = FinanceCalculations.monthBounds(0, java.time.LocalDate.now(), zone)
+    val monthPreviousBounds = FinanceCalculations.monthBounds(-1, java.time.LocalDate.now(), zone)
+    val monthIncome = FinanceCalculations.sum(rows, "INCOME", vm.currency, monthCurrentBounds.first, monthCurrentBounds.second)
+    val monthExpense = FinanceCalculations.sum(rows, "EXPENSE", vm.currency, monthCurrentBounds.first, monthCurrentBounds.second)
+    val previousMonthExpense = FinanceCalculations.sum(rows, "EXPENSE", vm.currency, monthPreviousBounds.first, monthPreviousBounds.second)
+    val categoryGroups = FinanceCalculations.expenseByCategory(rows, vm.currency, monthCurrentBounds.first, monthCurrentBounds.second)
         .toList().sortedByDescending { it.second }
+
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("التقارير", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
-        item { SummaryCard("دخل هذا الشهر", money(currentIncome, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer) }
-        item { SummaryCard("مصروفات هذا الشهر", money(currentExpense, vm.currency), "", MaterialTheme.colorScheme.errorContainer) }
-        item { SummaryCard("الصافي هذا الشهر", money(currentIncome - currentExpense, vm.currency), "الدخل ناقص المصروفات", MaterialTheme.colorScheme.primaryContainer) }
-        item { Text("مقارنة مع الشهر السابق", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-        item { Text("الشهر السابق: $monthLabel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        item { SummaryCard("دخل الشهر السابق", money(previousIncome, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer) }
-        item { SummaryCard("مصروفات الشهر السابق", money(previousExpense, vm.currency), "", MaterialTheme.colorScheme.errorContainer) }
+        item { Text("التقارير والتحليل", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
         item {
-            val comparison = when {
-                expenseDifference > BigDecimal.ZERO -> "زادت المصروفات بمقدار ${money(expenseDifference, vm.currency)}"
-                expenseDifference < BigDecimal.ZERO -> "انخفضت المصروفات بمقدار ${money(expenseDifference.abs(), vm.currency)}"
-                else -> "المصروفات مساوية للشهر السابق"
+            Text("نطاق التقرير", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("كل السنوات", "سنة محددة", "تاريخ محدد").forEach { scope ->
+                    FilterChip(selected = reportScope == scope, onClick = { reportScope = scope }, label = { Text(scope) })
+                }
             }
-            SummaryCard("تغير المصروفات", money(expenseDifference, vm.currency), comparison, MaterialTheme.colorScheme.tertiaryContainer)
         }
+        if (reportScope == "كل السنوات") {
+            item { SummaryCard("الرصيد الكلي لكل السنوات", money(FinanceCalculations.balance(rows, vm.currency), vm.currency), "مجموع الدخل ناقص المصروفات لكل العمليات المسجلة بالعملة الرئيسية", MaterialTheme.colorScheme.primaryContainer) }
+            item { Text("المقارنة السنوية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            if (annualSummaries.isEmpty()) {
+                item { EmptyState("لا توجد بيانات سنوية", "أضف عملياتك لتظهر المقارنة بين السنوات.") }
+            } else {
+                items(annualSummaries) { (year, income, expense) ->
+                    Card(shape = RoundedCornerShape(14.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(year.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("الدخل"); Text(money(income, vm.currency), fontWeight = FontWeight.SemiBold) }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("المصروفات"); Text(money(expense, vm.currency), fontWeight = FontWeight.SemiBold) }
+                            Divider()
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("صافي السنة", fontWeight = FontWeight.Bold); Text(money(income - expense, vm.currency), fontWeight = FontWeight.Bold) }
+                            Text("الرصيد التراكمي حتى نهاية السنة: ${money(FinanceCalculations.balanceBefore(rows, vm.currency, FinanceCalculations.yearBounds(year, zone).second), vm.currency)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        } else if (reportScope == "سنة محددة") {
+            item {
+                Box {
+                    OutlinedButton(onClick = { yearMenuExpanded = true }) { Text("السنة: $selectedYear"); Icon(Icons.Default.ArrowDropDown, null) }
+                    DropdownMenu(expanded = yearMenuExpanded, onDismissRequest = { yearMenuExpanded = false }) {
+                        availableYears.forEach { year -> DropdownMenuItem(text = { Text(year.toString()) }, onClick = { selectedYear = year; yearMenuExpanded = false }) }
+                    }
+                }
+            }
+            item { SummaryCard("إجمالي الدخل في $selectedYear", money(yearIncome, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer) }
+            item { SummaryCard("إجمالي المصروفات في $selectedYear", money(yearExpense, vm.currency), "", MaterialTheme.colorScheme.errorContainer) }
+            item { SummaryCard("صافي السنة", money(yearIncome - yearExpense, vm.currency), "دخل السنة ناقص مصروفاتها", MaterialTheme.colorScheme.tertiaryContainer) }
+            item { SummaryCard("الرصيد التراكمي حتى نهاية $selectedYear", money(FinanceCalculations.balanceBefore(rows, vm.currency, yearBounds.second), vm.currency), "يشمل صافي السنوات السابقة والعمليات حتى نهاية السنة المحددة", MaterialTheme.colorScheme.primaryContainer) }
+            item { Text("مقارنة مع ${selectedYear - 1}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            item { SummaryCard("دخل السنة السابقة", money(previousYearIncome, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer) }
+            item { SummaryCard("مصروفات السنة السابقة", money(previousYearExpense, vm.currency), "", MaterialTheme.colorScheme.errorContainer) }
+            item { SummaryCard("فرق المصروفات السنوي", money(yearExpense - previousYearExpense, vm.currency), if (yearExpense > previousYearExpense) "المصروفات أعلى من السنة السابقة" else if (yearExpense < previousYearExpense) "المصروفات أقل من السنة السابقة" else "المصروفات مساوية للسنة السابقة", MaterialTheme.colorScheme.tertiaryContainer) }
+        } else {
+            item { OutlinedButton(onClick = { showDatePicker = true }) { Icon(Icons.Default.CalendarMonth, null); Spacer(Modifier.width(8.dp)); Text("التاريخ: $reportDate") } }
+            item { SummaryCard("الرصيد الكلي حتى $reportDate", money(balanceAtDate, vm.currency), "الرصيد التراكمي لجميع العمليات حتى نهاية هذا اليوم", MaterialTheme.colorScheme.primaryContainer) }
+            item { SummaryCard("دخل هذا اليوم", money(dateIncome, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer) }
+            item { SummaryCard("مصروفات هذا اليوم", money(dateExpense, vm.currency), "", MaterialTheme.colorScheme.errorContainer) }
+            item { SummaryCard("صافي هذا اليوم", money(dateIncome - dateExpense, vm.currency), "دخل اليوم ناقص مصروفاته", MaterialTheme.colorScheme.tertiaryContainer) }
+        }
+
+        item { Text("ملخص الشهر الحالي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        item { SummaryCard("دخل هذا الشهر", money(monthIncome, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer) }
+        item { SummaryCard("مصروفات هذا الشهر", money(monthExpense, vm.currency), "", MaterialTheme.colorScheme.errorContainer) }
+        item { SummaryCard("مقارنة المصروفات مع الشهر السابق", money(monthExpense - previousMonthExpense, vm.currency), "مصروفات الشهر السابق: ${money(previousMonthExpense, vm.currency)}", MaterialTheme.colorScheme.tertiaryContainer) }
         item { Text("المصروفات حسب التصنيف هذا الشهر", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-        if (groups.isEmpty()) {
+        if (categoryGroups.isEmpty()) {
             item { EmptyState("لا توجد بيانات كافية", "ستظهر تفاصيل التصنيفات بعد تسجيل المصروفات.") }
         } else {
-            items(groups) { (category, amount) ->
+            items(categoryGroups) { (category, amount) ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(category)
                     Text(money(amount, vm.currency), fontWeight = FontWeight.SemiBold)
                 }
             }
         }
-        item { Text("المقارنة تعرض العمليات المسجلة بالعملة الرئيسية الحالية فقط، ولا تحوّل العملات الأخرى تلقائياً.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { Text("الأرصدة والمقارنات محسوبة بالعملة الرئيسية الحالية فقط. لا يتم جمع العملات المختلفة دون سعر صرف موثوق.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+    if (showDatePicker) {
+        MizanDatePickerDialog(
+            initialDateMillis = selectedDateMillis,
+            onDismiss = { showDatePicker = false },
+            onSelect = { selectedDateMillis = it; showDatePicker = false }
+        )
     }
 }
-
 
 @Composable private fun BankAccountsScreen(vm: FinanceViewModel) {
     val context = LocalContext.current
