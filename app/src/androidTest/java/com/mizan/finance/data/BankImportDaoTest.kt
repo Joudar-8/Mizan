@@ -1,0 +1,97 @@
+package com.mizan.finance.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class BankImportDaoTest {
+    private lateinit var database: MizanDatabase
+    private lateinit var dao: FinanceDao
+
+    @Before
+    fun createDatabase() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        database = Room.inMemoryDatabaseBuilder(context, MizanDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        dao = database.financeDao()
+    }
+
+    @After
+    fun closeDatabase() {
+        database.close()
+    }
+
+    @Test
+    fun duplicateProviderTransactionIsIgnored() {
+        val connectionId = kotlinx.coroutines.runBlocking {
+            dao.insertBankConnection(
+                BankConnectionEntity(
+                    providerId = "fio",
+                    institutionId = "fio-sk",
+                    institutionName = "Fio banka",
+                    accountReference = "••••1234",
+                    accountName = "Main account",
+                    currency = "EUR"
+                )
+            )
+        }
+        val row = BankImportedTransactionEntity(
+            bankConnectionId = connectionId,
+            providerTransactionId = "provider-tx-001",
+            amount = "12.50",
+            currency = "EUR",
+            direction = "EXPENSE",
+            description = "Test payment",
+            bookingDateMillis = 1_735_689_600_000
+        )
+
+        kotlinx.coroutines.runBlocking {
+            assertNotEquals(-1L, dao.insertBankImportedTransaction(row))
+            assertEquals(-1L, dao.insertBankImportedTransaction(row))
+            assertEquals(1, dao.countBankImportedTransactions(connectionId))
+        }
+    }
+
+    @Test
+    fun stagedTransactionCanBeCommittedOnlyOnce() = kotlinx.coroutines.runBlocking {
+        val connectionId = dao.insertBankConnection(
+            BankConnectionEntity(
+                providerId = "revolut",
+                institutionId = "revolut-eea",
+                institutionName = "Revolut",
+                accountReference = "••••5678",
+                accountName = "Everyday",
+                currency = "EUR"
+            )
+        )
+        val stagedId = dao.insertBankImportedTransaction(
+            BankImportedTransactionEntity(
+                bankConnectionId = connectionId,
+                providerTransactionId = "revolut-tx-001",
+                amount = "25.00",
+                currency = "EUR",
+                direction = "INCOME",
+                description = "Salary",
+                bookingDateMillis = 1_735_689_600_000
+            )
+        )
+
+        val financeId = dao.commitStagedBankTransaction(stagedId)
+        assertNotNull(financeId)
+        assertNull(dao.commitStagedBankTransaction(stagedId))
+        assertNotNull(dao.getTransaction(financeId!!))
+        assertEquals("IMPORTED", dao.getBankImportedTransaction(stagedId)?.importStatus)
+    }
+}
