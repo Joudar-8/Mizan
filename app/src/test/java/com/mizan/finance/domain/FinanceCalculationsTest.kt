@@ -31,6 +31,12 @@ class FinanceCalculationsTest {
         assertEquals(day2, bounds.second)
     }
 
+    @Test fun categoryReportFiltersCurrencyAndMonth() {
+        val rows = listOf(row("EXPENSE", "30", "EUR", day1), row("EXPENSE", "70", "USD", day1), row("EXPENSE", "20", "EUR", day2))
+        val grouped = FinanceCalculations.expenseByCategory(rows, "EUR", day1, day2)
+        assertEquals(BigDecimal("30"), grouped["test"])
+    }
+
     @Test fun monthBoundsCoverWholeCalendarMonth() {
         val bounds = FinanceCalculations.periodBounds("الشهر", LocalDate.of(2026, 12, 30), zone)
         assertEquals(LocalDate.of(2026, 12, 1).atStartOfDay(zone).toInstant().toEpochMilli(), bounds.first)
