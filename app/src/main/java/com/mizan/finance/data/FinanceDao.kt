@@ -32,21 +32,53 @@ interface FinanceDao {
     suspend fun commitStagedBankTransaction(stagedId: Long): Long? {
         val staged = getBankImportedTransaction(stagedId) ?: return null
         if (staged.importStatus != "PENDING") return null
-        val financeId = insertTransaction(
-            FinanceTransaction(
-                type = staged.direction,
-                amount = staged.amount,
-                currency = staged.currency,
-                category = "غير مصنف",
-                dateMillis = staged.bookingDateMillis,
-                description = staged.description,
-                notes = "مستوردة من اتصال مصرفي"
-            )
-        )
+        val financeId = insertTransaction(FinanceTransaction(
+            type = staged.direction, amount = staged.amount, currency = staged.currency,
+            category = "غير مصنف", dateMillis = staged.bookingDateMillis,
+            description = staged.description, notes = "مستوردة من اتصال مصرفي"
+        ))
         updateBankImportStatus(staged.id, "IMPORTED", financeId)
         return financeId
     }
+
+    @Query("SELECT * FROM transactions ORDER BY id") suspend fun backupTransactions(): List<FinanceTransaction>
+    @Query("SELECT * FROM budgets ORDER BY yearMonth, currency") suspend fun backupBudgets(): List<MonthlyBudget>
+    @Query("SELECT * FROM settings ORDER BY `key`") suspend fun backupSettings(): List<AppSetting>
+    @Query("SELECT * FROM bank_connections ORDER BY id") suspend fun backupBankConnections(): List<BankConnectionEntity>
+    @Query("SELECT * FROM bank_imported_transactions ORDER BY id") suspend fun backupBankImportedTransactions(): List<BankImportedTransactionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertBackupTransactions(items: List<FinanceTransaction>)
+    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertBackupBudgets(items: List<MonthlyBudget>)
+    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertBackupSettings(items: List<AppSetting>)
+    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertBackupBankConnections(items: List<BankConnectionEntity>)
+    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertBackupBankImportedTransactions(items: List<BankImportedTransactionEntity>)
+
+    @Query("DELETE FROM bank_imported_transactions") suspend fun clearBackupBankImportedTransactions()
+    @Query("DELETE FROM bank_connections") suspend fun clearBackupBankConnections()
     @Query("DELETE FROM transactions") suspend fun clearTransactions()
+    @Query("DELETE FROM budgets") suspend fun clearBudgets()
+    @Query("DELETE FROM settings") suspend fun clearSettings()
+
+    @Transaction
+    suspend fun createBackupSnapshot(): FinanceBackupSnapshot = FinanceBackupSnapshot(
+        backupTransactions(), backupBudgets(), backupSettings(),
+        backupBankConnections(), backupBankImportedTransactions()
+    )
+
+    @Transaction
+    suspend fun restoreBackupSnapshot(snapshot: FinanceBackupSnapshot) {
+        clearBackupBankImportedTransactions()
+        clearBackupBankConnections()
+        clearTransactions()
+        clearBudgets()
+        clearSettings()
+        if (snapshot.transactions.isNotEmpty()) insertBackupTransactions(snapshot.transactions)
+        if (snapshot.budgets.isNotEmpty()) insertBackupBudgets(snapshot.budgets)
+        if (snapshot.settings.isNotEmpty()) insertBackupSettings(snapshot.settings)
+        if (snapshot.bankConnections.isNotEmpty()) insertBackupBankConnections(snapshot.bankConnections)
+        if (snapshot.bankImportedTransactions.isNotEmpty()) insertBackupBankImportedTransactions(snapshot.bankImportedTransactions)
+    }
+
     @Query("SELECT * FROM budgets WHERE yearMonth = :month AND currency = :currency LIMIT 1") suspend fun getBudget(month: String, currency: String): MonthlyBudget?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putBudget(budget: MonthlyBudget)
     @Query("SELECT * FROM settings WHERE `key` = :key LIMIT 1") suspend fun getSetting(key: String): AppSetting?
