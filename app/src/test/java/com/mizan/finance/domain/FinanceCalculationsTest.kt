@@ -40,6 +40,25 @@ class FinanceCalculationsTest {
     }
 
     @Test
+    fun yearBoundsCoverCalendarYear() {
+        val (start, end) = FinanceCalculations.yearBounds(2025, utc)
+        assertEquals(LocalDate.of(2025, 1, 1).atStartOfDay(utc).toInstant().toEpochMilli(), start)
+        assertEquals(LocalDate.of(2026, 1, 1).atStartOfDay(utc).toInstant().toEpochMilli(), end)
+    }
+
+    @Test
+    fun cumulativeBalanceIncludesOnlyTransactionsBeforeSelectedDayEnd() {
+        val rows = listOf(
+            tx("INCOME", "100.00", "EUR", 1_000L),
+            tx("EXPENSE", "25.00", "EUR", 2_000L),
+            tx("INCOME", "50.00", "EUR", 3_000L),
+            tx("INCOME", "900.00", "USD", 1_500L)
+        )
+        assertEquals(BigDecimal("75.00"), FinanceCalculations.balanceBefore(rows, "EUR", 3_000L))
+        assertEquals(BigDecimal("50.00"), FinanceCalculations.balanceBetween(rows, "EUR", 2_000L, 4_000L))
+    }
+
+    @Test
     fun totalsExcludeOtherCurrenciesAndEndBoundary() {
         val rows = listOf(
             tx("INCOME", "100.25", "EUR", 1_000L),
