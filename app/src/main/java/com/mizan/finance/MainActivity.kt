@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -134,7 +135,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     var period by remember { mutableStateOf("اليوم") }
     var showAdd by remember { mutableStateOf(false) }
     val dark = vm.darkMode
-    MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+    MaterialTheme(colorScheme = mizanColorScheme(dark)) {
         CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) {
             Scaffold(topBar = { TopAppBar(title = { Text("ميزان", fontWeight = FontWeight.Bold) }, actions = { IconButton(onClick = { tab = 5 }) { Icon(Icons.Default.Settings, "الإعدادات") }; IconButton(onClick = { vm.persistDarkMode(!dark) }) { Icon(Icons.Default.Brightness6, "المظهر") } }) },
                 bottomBar = { NavigationBar { listOf("الرئيسية", "العمليات", "الميزانية", "التقارير", "البنوك").forEachIndexed { i, label -> NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(listOf(Icons.Default.Home, Icons.Default.ReceiptLong, Icons.Default.AccountBalanceWallet, Icons.Default.BarChart, Icons.Default.AccountBalance)[i], null) }, label = { Text(label) }) } } },
@@ -156,23 +157,176 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     }
 }
 
+private fun mizanColorScheme(dark: Boolean) = if (dark) {
+    darkColorScheme(
+        primary = Color(0xFF72D8B8),
+        onPrimary = Color(0xFF06251D),
+        primaryContainer = Color(0xFF174638),
+        onPrimaryContainer = Color(0xFFC7F6E5),
+        secondary = Color(0xFF9BBCEB),
+        secondaryContainer = Color(0xFF263D5B),
+        tertiary = Color(0xFFE7B96D),
+        background = Color(0xFF101820),
+        surface = Color(0xFF17232D),
+        surfaceVariant = Color(0xFF253541),
+        onSurface = Color(0xFFEAF1F4),
+        onSurfaceVariant = Color(0xFFB7C5CC),
+        error = Color(0xFFFF8B83)
+    )
+} else {
+    lightColorScheme(
+        primary = Color(0xFF176B55),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFD8F3E9),
+        onPrimaryContainer = Color(0xFF123D31),
+        secondary = Color(0xFF426A9A),
+        secondaryContainer = Color(0xFFE2ECF8),
+        tertiary = Color(0xFF9A681A),
+        background = Color(0xFFF4F7F6),
+        surface = Color(0xFFFFFFFF),
+        surfaceVariant = Color(0xFFE9EFED),
+        onSurface = Color(0xFF182622),
+        onSurfaceVariant = Color(0xFF586761),
+        error = Color(0xFFB3261E)
+    )
+}
+
 @Composable private fun Dashboard(vm: FinanceViewModel, transactions: List<FinanceTransaction>, period: String, onPeriod: (String) -> Unit, onAdd: () -> Unit) {
     val (income, expense) = vm.totals(period, transactions)
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("ملخصك المالي", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
-        item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("اليوم", "الأسبوع", "الشهر").forEach { FilterChip(selected = period == it, onClick = { onPeriod(it) }, label = { Text(it) }) } } }
-        item { SummaryCard("إجمالي الرصيد", money(vm.balance(transactions), vm.currency), "صافي جميع العمليات المسجلة", MaterialTheme.colorScheme.primaryContainer) }
-        item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { SummaryCard("الدخل - $period", money(income, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer, Modifier.weight(1f)); SummaryCard("المصاريف - $period", money(expense, vm.currency), "", MaterialTheme.colorScheme.errorContainer, Modifier.weight(1f)) } }
-        item { SummaryCard("الصافي - $period", money(income - expense, vm.currency), "الدخل ناقص المصروفات", MaterialTheme.colorScheme.tertiaryContainer) }
-        item { Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("إضافة عملية جديدة") } }
-        item { Text("آخر العمليات", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-        items(transactions.take(5)) { TransactionRow(it, vm.currency, {}, showDelete = false) }
-        if (transactions.isEmpty()) item { EmptyState("لا توجد عمليات بعد", "ابدأ بإضافة أول دخل أو مصروف.") }
+    val net = income - expense
+    val recent = transactions.sortedByDescending { it.dateMillis }.take(5)
+    val totalFlow = income + expense
+    val incomeRatio = if (totalFlow > BigDecimal.ZERO) income.divide(totalFlow, 4, java.math.RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f) else 0f
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("مرحباً بك في", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("ميزان", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
+                }
+                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                    Icon(Icons.Default.AccountBalanceWallet, contentDescription = "ميزان", tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(13.dp).size(25.dp))
+                }
+            }
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(26.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF173B35))
+            ) {
+                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("إجمالي رصيدك", color = Color(0xFFC7DED6), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Surface(color = Color(0xFF2C5B50), shape = RoundedCornerShape(50)) {
+                            Text(vm.currency, color = Color.White, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp))
+                        }
+                    }
+                    Text(money(vm.balance(transactions), vm.currency), color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                    HorizontalDivider(color = Color(0xFF41675F))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.AutoGraph, contentDescription = null, tint = Color(0xFF7BE0BB), modifier = Modifier.size(19.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text("صافي الحركة خلال $period", color = Color(0xFFC7DED6), style = MaterialTheme.typography.bodyMedium)
+                        Spacer(Modifier.weight(1f))
+                        Text(money(net, vm.currency), color = Color(0xFF8DE5C4), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("نظرة عامة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("اليوم", "الأسبوع", "الشهر").forEach { value ->
+                        FilterChip(
+                            selected = period == value,
+                            onClick = { onPeriod(value) },
+                            label = { Text(value, style = MaterialTheme.typography.labelMedium) },
+                            modifier = Modifier.height(34.dp)
+                        )
+                    }
+                }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DashboardMetricCard("الدخل", income, vm.currency, Icons.Default.TrendingUp, Color(0xFF167A5B), Modifier.weight(1f))
+                DashboardMetricCard("المصروفات", expense, vm.currency, Icons.Default.TrendingDown, Color(0xFFB64B46), Modifier.weight(1f))
+            }
+        }
+        item {
+            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("توزيع الحركة المالية", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(period, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Row(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                        if (incomeRatio > 0f) Box(Modifier.weight(incomeRatio).fillMaxHeight().background(Color(0xFF238A68)))
+                        if (incomeRatio < 1f) Box(Modifier.weight(1f - incomeRatio).fillMaxHeight().background(Color(0xFFC76B62)))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(Color(0xFF238A68)))
+                            Spacer(Modifier.width(6.dp))
+                            Text("الدخل", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(Color(0xFFC76B62)))
+                            Spacer(Modifier.width(6.dp))
+                            Text("المصروفات", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("آخر العمليات", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(onClick = { }) { Text(" ") }
+            }
+        }
+        if (recent.isEmpty()) {
+            item { EmptyState("لا توجد عمليات بعد", "ابدأ بإضافة أول دخل أو مصروف لتظهر لك صورتك المالية هنا.") }
+        } else {
+            items(recent, key = { it.id }) { TransactionRow(it, vm.currency, {}, showDelete = false) }
+        }
+        item {
+            OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(vertical = 14.dp)) {
+                Icon(Icons.Default.Add, null)
+                Spacer(Modifier.width(8.dp))
+                Text("إضافة دخل أو مصروف", fontWeight = FontWeight.SemiBold)
+            }
+        }
     }
 }
 
-@Composable private fun SummaryCard(title: String, value: String, subtitle: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = color), shape = RoundedCornerShape(18.dp)) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { Text(title, style = MaterialTheme.typography.titleSmall); Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall) } }
+@Composable private fun DashboardMetricCard(
+    title: String,
+    amount: BigDecimal,
+    currency: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Card(modifier = modifier, shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(color = accent.copy(alpha = 0.12f), shape = RoundedCornerShape(12.dp)) {
+                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.padding(8.dp).size(18.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(money(amount, currency), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+        }
+    }
 }
 
 @Composable private fun TransactionsScreen(vm: FinanceViewModel, transactions: List<FinanceTransaction>) {
