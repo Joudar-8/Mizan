@@ -52,13 +52,12 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     fun changeCurrency(code: String) = viewModelScope.launch { repo.setPrimaryCurrency(code); currency = code; budget = repo.budget(repo.monthKey(), code)?.amount ?: "" }
     fun dismissMessage() { message = null }
     fun totals(period: String): Pair<BigDecimal, BigDecimal> {
-        val now = LocalDate.now(); val start = when(period) { "اليوم" -> now; "الأسبوع" -> now.with(WeekFields.of(Locale("ar")).dayOfWeek(), 1); else -> now.withDayOfMonth(1) }
-        val rows = transactions.value.filter { Instant.ofEpochMilli(it.dateMillis).atZone(ZoneId.systemDefault()).toLocalDate() >= start }
-        val income = rows.filter { it.type == "INCOME" }.fold(BigDecimal.ZERO) { a, t -> a + (t.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO) }
-        val expense = rows.filter { it.type == "EXPENSE" }.fold(BigDecimal.ZERO) { a, t -> a + (t.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO) }
+        val bounds = FinanceCalculations.periodBounds(period)
+        val income = FinanceCalculations.sum(transactions.value, "INCOME", currency, bounds.first, bounds.second)
+        val expense = FinanceCalculations.sum(transactions.value, "EXPENSE", currency, bounds.first, bounds.second)
         return income to expense
     }
-    fun balance(): BigDecimal = transactions.value.fold(BigDecimal.ZERO) { a, t -> val v = t.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO; if (t.type == "INCOME") a + v else a - v }
+    fun balance(): BigDecimal = FinanceCalculations.balance(transactions.value, currency)
     companion object { fun factory(repo: FinanceRepository) = object : ViewModelProvider.Factory { @Suppress("UNCHECKED_CAST") override fun <T : ViewModel> create(modelClass: Class<T>): T = FinanceViewModel(repo) as T } }
 }
 
