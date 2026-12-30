@@ -133,4 +133,40 @@ class BankImportDaoTest {
         assertNotNull(dao.getTransaction(financeId!!))
         assertEquals("IMPORTED", dao.getBankImportedTransaction(stagedId)?.importStatus)
     }
+    @Test
+    fun deletingImportedLedgerTransactionKeepsBackupValidAndAllowsReviewAgain() = kotlinx.coroutines.runBlocking {
+        val connectionId = dao.insertBankConnection(
+            BankConnectionEntity(
+                providerId = "fio",
+                institutionId = "fio-sk",
+                institutionName = "Fio banka",
+                accountReference = "CSV statement",
+                accountName = "Imported account",
+                currency = "EUR"
+            )
+        )
+        val stagedId = dao.insertBankImportedTransaction(
+            BankImportedTransactionEntity(
+                bankConnectionId = connectionId,
+                providerTransactionId = "fio-delete-regression-001",
+                amount = "42.00",
+                currency = "EUR",
+                direction = "EXPENSE",
+                description = "Test imported payment",
+                bookingDateMillis = 1_735_689_600_000
+            )
+        )
+        val financeId = dao.commitStagedBankTransaction(stagedId)!!
+        val ledgerRow = dao.getTransaction(financeId)!!
+        dao.deleteTransaction(ledgerRow)
+
+        val stagedAfterDelete = dao.getBankImportedTransaction(stagedId)!!
+        assertEquals("PENDING", stagedAfterDelete.importStatus)
+        assertNull(stagedAfterDelete.financeTransactionId)
+        assertNull(dao.getTransaction(financeId))
+
+        val backupJson = FinanceBackupCodec.encode(dao.createBackupSnapshot())
+        assertNotNull(FinanceBackupCodec.decode(backupJson))
+    }
+
 }

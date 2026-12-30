@@ -123,8 +123,8 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     var dark by remember { mutableStateOf(false) }
     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
         CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) {
-            Scaffold(topBar = { TopAppBar(title = { Text("ميزان", fontWeight = FontWeight.Bold) }, actions = { IconButton(onClick = { dark = !dark }) { Icon(Icons.Default.Brightness6, "المظهر") } }) },
-                bottomBar = { NavigationBar { listOf("الرئيسية", "العمليات", "الميزانية", "التقارير", "البنوك", "الإعدادات").forEachIndexed { i, label -> NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(listOf(Icons.Default.Home, Icons.Default.ReceiptLong, Icons.Default.AccountBalanceWallet, Icons.Default.BarChart, Icons.Default.AccountBalance, Icons.Default.Settings)[i], null) }, label = { Text(label) }) } } },
+            Scaffold(topBar = { TopAppBar(title = { Text("ميزان", fontWeight = FontWeight.Bold) }, actions = { IconButton(onClick = { tab = 5 }) { Icon(Icons.Default.Settings, "الإعدادات") }; IconButton(onClick = { dark = !dark }) { Icon(Icons.Default.Brightness6, "المظهر") } }) },
+                bottomBar = { NavigationBar { listOf("الرئيسية", "العمليات", "الميزانية", "التقارير", "البنوك").forEachIndexed { i, label -> NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(listOf(Icons.Default.Home, Icons.Default.ReceiptLong, Icons.Default.AccountBalanceWallet, Icons.Default.BarChart, Icons.Default.AccountBalance)[i], null) }, label = { Text(label) }) } } },
                 floatingActionButton = { if (tab == 0 || tab == 1) FloatingActionButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, "إضافة") } }) { padding ->
                 Box(Modifier.padding(padding).fillMaxSize()) {
                     when(tab) {
@@ -742,11 +742,19 @@ private fun ReportBar(label: String, value: BigDecimal, maximum: BigDecimal, col
     onDismiss: () -> Unit,
     onSelect: (Long) -> Unit
 ) {
-    val state = rememberDatePickerState(initialSelectedDateMillis = initialDateMillis)
+    val zone = ZoneId.systemDefault()
+    val initialLocalDate = Instant.ofEpochMilli(initialDateMillis).atZone(zone).toLocalDate()
+    val pickerInitialMillis = initialLocalDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    val state = rememberDatePickerState(initialSelectedDateMillis = pickerInitialMillis)
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(onClick = { state.selectedDateMillis?.let(onSelect) }) { Text("اختيار") }
+            TextButton(onClick = {
+                state.selectedDateMillis?.let { utcMillis ->
+                    val selectedLocalDate = Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate()
+                    onSelect(selectedLocalDate.atStartOfDay(zone).toInstant().toEpochMilli())
+                }
+            }) { Text("اختيار") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
     ) { DatePicker(state = state) }
