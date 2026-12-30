@@ -20,8 +20,8 @@ class MainActivitySmokeTest {
         composeRule.onNodeWithText("الميزانية").performClick()
         composeRule.onNodeWithText("الميزانية الشهرية").assertIsDisplayed()
         composeRule.onAllNodesWithText("التقارير")[1].performClick()
-        composeRule.onNodeWithText("التقارير").assertIsDisplayed()
+        composeRule.onNodeWithText("الدخل الشهري").assertIsDisplayed()
         composeRule.onAllNodesWithText("الإعدادات")[1].performClick()
-        composeRule.onNodeWithText("الإعدادات").assertIsDisplayed()
+        composeRule.onNodeWithText("العملة الرئيسية").assertIsDisplayed()
     }
 }
