@@ -373,7 +373,7 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
     val visibleIds = rows.map { it.id }.toSet()
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("سجل العمليات", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        ScreenHeading("العمليات", "راجع دخلك ومصروفاتك وابحث وعدّل سجلاتك.")
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
@@ -679,7 +679,7 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
     }
 
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("التقارير والتحليل", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
+        item { ScreenHeading("التقارير والتحليل", "افهم اتجاهاتك المالية وقارن نتائجك بين الفترات.") }
         item {
             Text("نطاق التقرير", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -954,7 +954,7 @@ private fun decodeBankCsv(bytes: ByteArray): String {
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("الإعدادات", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        ScreenHeading("الإعدادات", "خصص ميزان واحتفظ بنسخة آمنة من بياناتك.")
         Text("العملة الرئيسية", style = MaterialTheme.typography.titleMedium)
         var expanded by remember { mutableStateOf(false) }
         Box { OutlinedButton(onClick = { expanded = true }) { Text("${vm.currency}  •  تغيير العملة") }; DropdownMenu(expanded, { expanded = false }) { listOf("EUR", "USD", "IQD", "GBP", "CZK", "HUF", "PLN", "SAR", "AED").forEach { DropdownMenuItem(text = { Text(it) }, onClick = { vm.changeCurrency(it); expanded = false }) } } }
