@@ -7,6 +7,13 @@ import java.time.ZoneId
 import java.time.temporal.WeekFields
 
 object FinanceCalculations {
+    fun monthBounds(monthOffset: Long = 0, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): Pair<Long, Long> {
+        val start = today.withDayOfMonth(1).plusMonths(monthOffset)
+        val endExclusive = start.plusMonths(1)
+        return start.atStartOfDay(zone).toInstant().toEpochMilli() to
+            endExclusive.atStartOfDay(zone).toInstant().toEpochMilli()
+    }
+
     fun periodBounds(period: String, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): Pair<Long, Long> {
         val start = when (period) {
             "اليوم" -> today
