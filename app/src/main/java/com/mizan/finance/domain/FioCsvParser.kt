@@ -31,8 +31,9 @@ object FioCsvParser {
         val records = parseCsvRecords(content, delimiter).filter { record -> record.any { it.isNotBlank() } }
         require(records.size >= 2) { "لا يحتوي الملف على عمليات مصرفية" }
         val header = records.first().map(::normalize)
-        fun column(vararg aliases: String): Int = header.indexOfFirst { it in aliases.map(::normalize) }
-        val dateIndex = column("Datum zaúčtování", "Datum", "Date", "Booking date", "Transaction date")
+        fun column(vararg aliases: String): Int =
+            aliases.asSequence().map(::normalize).map { alias -> header.indexOf(alias) }.firstOrNull { it >= 0 } ?: -1
+        val dateIndex = column("Completed Date", "Date completed", "Datum zaúčtování", "Booking date", "Transaction date", "Started Date", "Date started", "Datum", "Date")
         val amountIndex = column("Částka", "Objem", "Amount", "Transaction amount")
         val currencyIndex = column("Měna", "Currency")
         val idIndex = column("ID pohybu", "ID transakce", "Transaction ID", "Movement ID", "ID")
@@ -86,12 +87,19 @@ object FioCsvParser {
     }
 
     private fun parseDate(raw: String): LocalDate {
+        val value = raw.trim()
+        val candidates = buildList {
+            add(value)
+            if (value.length >= 10 && value[4] == '-' && value[7] == '-') add(value.substring(0, 10))
+        }.distinct()
         val formats = listOf("d.M.uuuu", "dd.MM.uuuu", "d.M.uu", "uuuu-MM-dd", "dd/MM/uuuu", "M/d/uuuu")
-        for (format in formats) {
-            try { return LocalDate.parse(raw.trim(), DateTimeFormatter.ofPattern(format, Locale.ROOT)) }
-            catch (_: DateTimeParseException) { }
+        for (candidate in candidates) {
+            for (format in formats) {
+                try { return LocalDate.parse(candidate, DateTimeFormatter.ofPattern(format, Locale.ROOT)) }
+                catch (_: DateTimeParseException) { }
+            }
         }
-        throw IllegalArgumentException("تاريخ غير مفهوم في كشف Fio: $raw")
+        throw IllegalArgumentException("تاريخ غير مفهوم في كشف CSV: $raw")
     }
 
     private fun detectDelimiter(header: String): Char {
