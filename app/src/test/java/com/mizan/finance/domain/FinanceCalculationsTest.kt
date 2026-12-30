@@ -42,4 +42,10 @@ class FinanceCalculationsTest {
         assertEquals(LocalDate.of(2026, 12, 1).atStartOfDay(zone).toInstant().toEpochMilli(), bounds.first)
         assertEquals(LocalDate.of(2027, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli(), bounds.second)
     }
+    @Test fun weekBoundsUseMondayThroughSunday() {
+        val bounds = FinanceCalculations.periodBounds("الأسبوع", LocalDate.of(2026, 12, 30), zone)
+        assertEquals(LocalDate.of(2026, 12, 28).atStartOfDay(zone).toInstant().toEpochMilli(), bounds.first)
+        assertEquals(LocalDate.of(2027, 1, 4).atStartOfDay(zone).toInstant().toEpochMilli(), bounds.second)
+    }
+
 }
