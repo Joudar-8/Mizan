@@ -25,10 +25,12 @@ data class ParsedFioTransaction(
 object FioCsvParser {
     fun parse(csv: String, defaultCurrency: String = "EUR"): List<ParsedFioTransaction> {
         require(csv.isNotBlank()) { "ملف كشف Fio فارغ" }
-        val lines = csv.removePrefix("\uFEFF").lines().filter { it.isNotBlank() }
-        require(lines.size >= 2) { "لا يحتوي الملف على عمليات مصرفية" }
-        val delimiter = detectDelimiter(lines.first())
-        val header = splitCsvLine(lines.first(), delimiter).map(::normalize)
+        val content = csv.removePrefix("\uFEFF")
+        val firstLine = content.substringBefore('\n').trimEnd('\r')
+        val delimiter = detectDelimiter(firstLine)
+        val records = parseCsvRecords(content, delimiter).filter { record -> record.any { it.isNotBlank() } }
+        require(records.size >= 2) { "لا يحتوي الملف على عمليات مصرفية" }
+        val header = records.first().map(::normalize)
         fun column(vararg aliases: String): Int = header.indexOfFirst { it in aliases.map(::normalize) }
         val dateIndex = column("Datum zaúčtování", "Datum", "Date", "Booking date", "Transaction date")
         val amountIndex = column("Částka", "Objem", "Amount", "Transaction amount")
@@ -44,8 +46,7 @@ object FioCsvParser {
         require(dateIndex >= 0 && amountIndex >= 0) {
             "تعذر التعرّف على أعمدة التاريخ والمبلغ في كشف Fio. استخدم تصدير CSV الأصلي من Fio."
         }
-        return lines.drop(1).mapNotNull { line ->
-            val cells = splitCsvLine(line, delimiter)
+        return records.drop(1).mapNotNull { cells ->
             val dateText = cells.getOrNull(dateIndex)?.trim().orEmpty()
             val amountText = cells.getOrNull(amountIndex)?.trim().orEmpty()
             if (dateText.isBlank() || amountText.isBlank()) return@mapNotNull null
@@ -105,23 +106,45 @@ object FioCsvParser {
         return if (semicolons > commas) ';' else ','
     }
 
-    private fun splitCsvLine(line: String, delimiter: Char): List<String> {
-        val result = mutableListOf<String>()
+    /**
+     * RFC-4180-style record reader. Newlines terminate records only outside quoted fields;
+     * doubled quotes inside quoted fields are unescaped.
+     */
+    private fun parseCsvRecords(csv: String, delimiter: Char): List<List<String>> {
+        val records = mutableListOf<List<String>>()
+        val cells = mutableListOf<String>()
         val field = StringBuilder()
         var quoted = false
         var i = 0
-        while (i < line.length) {
-            val ch = line[i]
+        while (i < csv.length) {
+            val ch = csv[i]
             when {
-                ch == '"' && quoted && i + 1 < line.length && line[i + 1] == '"' -> { field.append('"'); i++ }
+                ch == '"' && quoted && i + 1 < csv.length && csv[i + 1] == '"' -> {
+                    field.append('"')
+                    i++
+                }
                 ch == '"' -> quoted = !quoted
-                ch == delimiter && !quoted -> { result += field.toString(); field.setLength(0) }
+                ch == delimiter && !quoted -> {
+                    cells += field.toString()
+                    field.setLength(0)
+                }
+                (ch == '\n' || ch == '\r') && !quoted -> {
+                    if (ch == '\r' && i + 1 < csv.length && csv[i + 1] == '\n') i++
+                    cells += field.toString()
+                    field.setLength(0)
+                    records += cells.toList()
+                    cells.clear()
+                }
                 else -> field.append(ch)
             }
             i++
         }
-        result += field.toString()
-        return result
+        require(!quoted) { "ملف CSV يحتوي على حقل نصي غير مكتمل بين علامتي اقتباس" }
+        if (field.isNotEmpty() || cells.isNotEmpty()) {
+            cells += field.toString()
+            records += cells.toList()
+        }
+        return records
     }
 
     private fun normalize(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFD)

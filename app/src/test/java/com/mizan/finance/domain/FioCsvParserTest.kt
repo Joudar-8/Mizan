@@ -32,4 +32,28 @@ class FioCsvParserTest {
     fun rejectsUnknownStatementLayout() {
         FioCsvParser.parse("foo;bar\nx;y")
     }
+    @Test
+    fun parsesQuotedFieldContainingEmbeddedNewline() {
+        val csv = """Date,Amount,Currency,Transaction ID,Description
+2026-01-02,-12.50,EUR,embedded-1,"Shop
+branch 2"
+"""
+        val result = FioCsvParser.parse(csv)
+        assertEquals(1, result.size)
+        assertEquals("Shop\nbranch 2", result.single().description)
+    }
+
+    @Test
+    fun rejectsUnclosedQuotedCsvField() {
+        val csv = """Date,Amount,Currency,Transaction ID,Description
+2026-01-02,-12.50,EUR,broken,"Unclosed
+"""
+        try {
+            FioCsvParser.parse(csv)
+            throw AssertionError("Expected malformed CSV to be rejected")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("اقتباس"))
+        }
+    }
+
 }
