@@ -1,0 +1,38 @@
+package com.mizan.finance.domain
+
+import com.mizan.finance.data.FinanceTransaction
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.WeekFields
+import java.util.Locale
+
+object FinanceCalculations {
+    fun periodBounds(period: String, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): Pair<Long, Long> {
+        val start = when (period) {
+            "اليوم" -> today
+            "الأسبوع" -> today.with(WeekFields.of(Locale("ar")).dayOfWeek(), 1)
+            else -> today.withDayOfMonth(1)
+        }
+        val endExclusive = when (period) {
+            "اليوم" -> start.plusDays(1)
+            "الأسبوع" -> start.plusWeeks(1)
+            else -> start.plusMonths(1)
+        }
+        return start.atStartOfDay(zone).toInstant().toEpochMilli() to
+            endExclusive.atStartOfDay(zone).toInstant().toEpochMilli()
+    }
+
+    fun sum(rows: List<FinanceTransaction>, type: String, currency: String, startInclusive: Long, endExclusive: Long): BigDecimal =
+        rows.asSequence()
+            .filter { it.type == type && it.currency == currency && it.dateMillis >= startInclusive && it.dateMillis < endExclusive }
+            .fold(BigDecimal.ZERO) { total, item -> total + (item.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO) }
+
+    fun balance(rows: List<FinanceTransaction>, currency: String): BigDecimal =
+        rows.asSequence()
+            .filter { it.currency == currency }
+            .fold(BigDecimal.ZERO) { total, item ->
+                val amount = item.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO
+                if (item.type == "INCOME") total + amount else total - amount
+            }
+}
