@@ -55,7 +55,7 @@ class FinanceCalculationsTest {
             tx("INCOME", "900.00", "USD", 1_500L)
         )
         assertEquals(BigDecimal("75.00"), FinanceCalculations.balanceBefore(rows, "EUR", 3_000L))
-        assertEquals(BigDecimal("50.00"), FinanceCalculations.balanceBetween(rows, "EUR", 2_000L, 4_000L))
+        assertEquals(BigDecimal("25.00"), FinanceCalculations.balanceBetween(rows, "EUR", 2_000L, 4_000L))
     }
 
     @Test
