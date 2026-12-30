@@ -855,6 +855,18 @@ private fun decodeBankCsv(bytes: ByteArray): String {
                 .onFailure { vm.reportBankImportError(it.message ?: "تعذر فتح ملف كشف Fio") }
         }
     }
+    val revolutCsvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) ioScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("تعذر فتح الملف المحدد")
+                    decodeBankCsv(bytes)
+                }
+            }.onSuccess { csv -> vm.importRevolutCsv(csv) }
+                .onFailure { vm.reportBankImportError(it.message ?: "تعذر فتح ملف كشف Revolut") }
+        }
+    }
     LazyColumn(
         Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -880,7 +892,14 @@ private fun decodeBankCsv(bytes: ByteArray): String {
                 Text("اختيار كشف حساب Fio بصيغة CSV")
             }
         }
-        item { BankProviderCard("Revolut", "الخطة المعتمدة: استيراد كشوف CSV فقط. لن نطلب Token أو بيانات دخول Revolut.", "استيراد CSV قيد التطوير") }
+        item {
+            BankProviderCard("Revolut", "الخطة المعتمدة: استيراد كشوف CSV فقط. لن نطلب Token أو بيانات دخول Revolut.", "استيراد CSV متاح")
+            Button(onClick = { revolutCsvPicker.launch(arrayOf("text/*", "text/csv", "application/vnd.ms-excel")) }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.UploadFile, null)
+                Spacer(Modifier.width(8.dp))
+                Text("اختيار كشف حساب Revolut بصيغة CSV")
+            }
+        }
         item { BankProviderCard("البنوك الأوروبية الأخرى", "يمكن دراسة إضافتها لاحقاً عبر مزود Open Banking مرخّص بعد التحقق من التغطية والتكلفة.", "مرحلة مستقبلية") }
         item { Text("عمليات بانتظار المراجعة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         if (pendingBankReviews.isEmpty()) {
