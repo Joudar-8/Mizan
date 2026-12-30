@@ -1032,7 +1032,36 @@ private fun defaultCategories(type: String): List<String> = if (type == "INCOME"
         Row { FilterChip(type == "EXPENSE", { type = "EXPENSE"; if (category !in defaultCategories("EXPENSE")) category = "طعام" }, label = { Text("مصروف") }); Spacer(Modifier.width(8.dp)); FilterChip(type == "INCOME", { type = "INCOME"; if (category !in defaultCategories("INCOME")) category = "راتب" }, label = { Text("دخل") }) }
         OutlinedButton(onClick = { showDatePicker = true }) { Text("تاريخ العملية: " + java.text.SimpleDateFormat("yyyy/MM/dd", Locale("ar")).format(Date(selectedDate))) }
         OutlinedTextField(amount, { amount = it }, label = { Text("المبلغ") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-        OutlinedTextField(category, { category = it }, label = { Text("التصنيف") }, singleLine = true)
+        Box {
+            OutlinedTextField(
+                value = category,
+                onValueChange = { category = it },
+                label = { Text("التصنيف") },
+                singleLine = true,
+                trailingIcon = {
+                    IconButton(onClick = { categoryMenuExpanded = true }) {
+                        Icon(Icons.Default.ArrowDropDown, contentDescription = "عرض التصنيفات")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+                    .semantics { contentDescription = "التصنيف" }
+            )
+            DropdownMenu(
+                expanded = categoryMenuExpanded,
+                onDismissRequest = { categoryMenuExpanded = false },
+                modifier = Modifier.heightIn(max = 280.dp)
+            ) {
+                categoryOptions.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option) },
+                        onClick = {
+                            category = option
+                            categoryMenuExpanded = false
+                        }
+                    )
+                }
+            }
+        }
         OutlinedTextField(desc, { desc = it }, label = { Text(if (type == "INCOME") "اسم التاجر / مصدر الدخل" else "الوصف") }, singleLine = true)
         if (type == "INCOME" && desc.isNotBlank()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
