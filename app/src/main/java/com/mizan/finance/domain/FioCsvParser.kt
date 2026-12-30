@@ -36,7 +36,7 @@ object FioCsvParser {
         val idIndex = column("ID pohybu", "ID transakce", "Transaction ID", "Movement ID", "ID")
         val descriptionIndexes = listOf(
             column("Název protiúčtu", "Counterparty name", "Partner name"),
-            column("Zpráva pro příjemce", "Zpráva", "Message for recipient", "Remittance information"),
+            column("Zpráva pro příjemce", "Zpráva", "Message", "Description", "Details", "Narrative", "Message for recipient", "Remittance information"),
             column("Typ", "Type", "Transaction type"),
             column("Poznámka", "Komentář", "Note", "Comment"),
             column("Uživatelská identifikace", "User identification", "Variable symbol")
