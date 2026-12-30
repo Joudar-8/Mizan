@@ -20,8 +20,8 @@ class FioCsvParserTest {
     }
 
     @Test fun parsesQuotedCommaDelimitedExportAndParentheses() {
-        val csv = "Date,Amount,Currency,Transaction ID,Message\n" +
-            "2026-12-30,"(1,234.56)",USD,abc,"Shop, downtown""
+        val csv = """Date,Amount,Currency,Transaction ID,Message
+2026-12-30,"(1,234.56)",USD,abc,"Shop, downtown""""
         val row = FioCsvParser.parse(csv).single()
         assertEquals("1234.56", row.amount)
         assertEquals("EXPENSE", row.direction)
