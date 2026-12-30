@@ -1,0 +1,26 @@
+package com.mizan.finance
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import org.junit.Rule
+import org.junit.Test
+
+class MainActivitySmokeTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun dashboardLaunchesAndMainTabsOpen() {
+        composeRule.onNodeWithText("ملخصك المالي").assertIsDisplayed()
+        composeRule.onNodeWithText("العمليات").performClick()
+        composeRule.onNodeWithText("سجل العمليات").assertIsDisplayed()
+        composeRule.onNodeWithText("الميزانية").performClick()
+        composeRule.onNodeWithText("الميزانية الشهرية").assertIsDisplayed()
+        composeRule.onNodeWithText("التقارير").performClick()
+        composeRule.onNodeWithText("التقارير").assertIsDisplayed()
+        composeRule.onNodeWithText("الإعدادات").performClick()
+        composeRule.onNodeWithText("الإعدادات").assertIsDisplayed()
+    }
+}
