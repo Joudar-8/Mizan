@@ -160,16 +160,28 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
 
 @Composable private fun TransactionsScreen(vm: FinanceViewModel) {
     var filter by remember { mutableStateOf("الكل") }
+    var dateFilter by remember { mutableStateOf("كل الفترات") }
+    var selectedCategory by remember { mutableStateOf("كل التصنيفات") }
+    var categoryMenuExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<Long>()) }
     var pendingDeleteIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var editingTransaction by remember { mutableStateOf<FinanceTransaction?>(null) }
     val query = searchQuery.trim().lowercase(Locale.ROOT)
+    val today = LocalDate.now()
+    val categories = vm.transactions.value.map { it.category }.filter { it.isNotBlank() }.distinct().sorted()
     val rows = vm.transactions.value.filter { item ->
+        val itemDate = Instant.ofEpochMilli(item.dateMillis).atZone(ZoneId.systemDefault()).toLocalDate()
         val matchesType = filter == "الكل" || (filter == "الدخل" && item.type == "INCOME") || (filter == "المصروفات" && item.type == "EXPENSE")
+        val matchesDate = when (dateFilter) {
+            "هذا الشهر" -> itemDate.year == today.year && itemDate.month == today.month
+            "آخر 30 يوماً" -> !itemDate.isBefore(today.minusDays(29)) && !itemDate.isAfter(today)
+            else -> true
+        }
+        val matchesCategory = selectedCategory == "كل التصنيفات" || item.category == selectedCategory
         val searchableText = listOf(item.description, item.category, item.notes, item.currency, item.amount).joinToString(" ").lowercase(Locale.ROOT)
-        matchesType && (query.isBlank() || searchableText.contains(query))
+        matchesType && matchesDate && matchesCategory && (query.isBlank() || searchableText.contains(query))
     }
     val visibleIds = rows.map { it.id }.toSet()
 
@@ -198,6 +210,26 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
                     selectionMode = false
                 }, label = { Text(value) })
             }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("كل الفترات", "هذا الشهر", "آخر 30 يوماً").forEach { value ->
+                FilterChip(selected = dateFilter == value, onClick = { dateFilter = value; selectedIds = emptySet() }, label = { Text(value) })
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box {
+                OutlinedButton(onClick = { categoryMenuExpanded = true }) {
+                    Text(selectedCategory)
+                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                }
+                DropdownMenu(expanded = categoryMenuExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
+                    DropdownMenuItem(text = { Text("كل التصنيفات") }, onClick = { selectedCategory = "كل التصنيفات"; categoryMenuExpanded = false; selectedIds = emptySet() })
+                    categories.forEach { category ->
+                        DropdownMenuItem(text = { Text(category) }, onClick = { selectedCategory = category; categoryMenuExpanded = false; selectedIds = emptySet() })
+                    }
+                }
+            }
+            Text("النتائج: ${rows.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!selectionMode) {
