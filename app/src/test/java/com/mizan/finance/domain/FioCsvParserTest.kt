@@ -44,6 +44,22 @@ branch 2"
     }
 
     @Test
+    fun parsesRevolutCsvWithCompletedTimestampAndSignedAmounts() {
+        val csv = """Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance,ID
+2026-12-29 08:15:00,2026-12-29 08:16:32,Salary payment,2100.00,0.00,EUR,COMPLETED,2100.00,rev-001
+2026-12-30 11:10:00,2026-12-30 11:11:12,Coffee shop,-4.50,0.00,EUR,COMPLETED,2095.50,rev-002
+"""
+        val rows = FioCsvParser.parse(csv)
+        assertEquals(2, rows.size)
+        assertEquals("INCOME", rows[0].direction)
+        assertEquals("2100", rows[0].amount)
+        assertEquals("rev-001", rows[0].providerTransactionId)
+        assertEquals("EXPENSE", rows[1].direction)
+        assertEquals("4.5", rows[1].amount)
+        assertEquals("Coffee shop", rows[1].description)
+    }
+
+    @Test
     fun rejectsUnclosedQuotedCsvField() {
         val csv = """Date,Amount,Currency,Transaction ID,Description
 2026-01-02,-12.50,EUR,broken,"Unclosed
