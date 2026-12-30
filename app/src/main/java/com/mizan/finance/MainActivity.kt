@@ -56,6 +56,11 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
         }.onSuccess { message = if (type == "INCOME" && applyToMerchant && description.isNotBlank()) "تم حفظ الدخل وتحديث تصنيف العمليات السابقة من هذا التاجر" else "تمت إضافة العملية" }
             .onFailure { message = it.message ?: "تعذر الحفظ" }
     }
+    fun updateTransaction(item: FinanceTransaction) = viewModelScope.launch {
+        runCatching { repo.update(item) }
+            .onSuccess { message = "تم تحديث العملية" }
+            .onFailure { message = it.message ?: "تعذر تحديث العملية" }
+    }
     fun delete(item: FinanceTransaction) = viewModelScope.launch { repo.delete(item); message = "تم حذف العملية" }
     fun deleteTransactions(ids: Set<Long>) = viewModelScope.launch {
         runCatching { repo.deleteTransactions(ids.toList()) }
@@ -139,6 +144,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<Long>()) }
     var pendingDeleteIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var editingTransaction by remember { mutableStateOf<FinanceTransaction?>(null) }
     val rows = vm.transactions.value.filter { filter == "الكل" || (filter == "الدخل" && it.type == "INCOME") || (filter == "المصروفات" && it.type == "EXPENSE") }
     val visibleIds = rows.map { it.id }.toSet()
 
@@ -182,6 +188,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
                         item = row,
                         currency = vm.currency,
                         onDelete = { pendingDeleteIds = setOf(row.id) },
+                        onEdit = { editingTransaction = row },
                         showDelete = !selectionMode,
                         selected = row.id in selectedIds,
                         selectionMode = selectionMode,
@@ -190,6 +197,14 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
                 }
             }
         }
+    }
+
+    editingTransaction?.let { item ->
+        EditTransactionDialog(
+            item = item,
+            onDismiss = { editingTransaction = null },
+            onSave = { updated -> vm.updateTransaction(updated); editingTransaction = null }
+        )
     }
 
     if (pendingDeleteIds.isNotEmpty()) {
@@ -215,6 +230,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     item: FinanceTransaction,
     currency: String,
     onDelete: () -> Unit,
+    onEdit: () -> Unit = {},
     showDelete: Boolean = true,
     selected: Boolean = false,
     selectionMode: Boolean = false,
@@ -233,9 +249,52 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
                 Text("${item.category} • ${java.text.SimpleDateFormat("yyyy/MM/dd", Locale("ar")).format(Date(item.dateMillis))}", style = MaterialTheme.typography.bodySmall)
             }
             Text((if(item.type == "INCOME") "+" else "−") + money(item.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO, item.currency), fontWeight = FontWeight.Bold)
-            if (showDelete) IconButton(onClick = onDelete) { Icon(Icons.Default.DeleteOutline, "حذف") }
+            if (showDelete) {
+                IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "تعديل") }
+                IconButton(onClick = onDelete) { Icon(Icons.Default.DeleteOutline, "حذف") }
+            }
         }
     }
+}
+
+@Composable private fun EditTransactionDialog(
+    item: FinanceTransaction,
+    onDismiss: () -> Unit,
+    onSave: (FinanceTransaction) -> Unit
+) {
+    var amount by remember(item.id) { mutableStateOf(item.amount) }
+    var category by remember(item.id) { mutableStateOf(item.category) }
+    var description by remember(item.id) { mutableStateOf(item.description) }
+    var notes by remember(item.id) { mutableStateOf(item.notes) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("تعديل العملية") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (item.type == "INCOME") "دخل" else "مصروف", style = MaterialTheme.typography.labelLarge)
+                Text("العملة: ${item.currency} • التاريخ: ${java.text.SimpleDateFormat("yyyy/MM/dd", Locale("ar")).format(Date(item.dateMillis))}", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(amount, { amount = it; error = null }, label = { Text("المبلغ") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                OutlinedTextField(category, { category = it }, label = { Text("التصنيف") }, singleLine = true)
+                OutlinedTextField(description, { description = it }, label = { Text("الوصف") }, singleLine = true)
+                OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات") })
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (amount.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } != true) {
+                    error = "أدخل مبلغاً صحيحاً أكبر من صفر"
+                } else if (category.isBlank()) {
+                    error = "التصنيف مطلوب"
+                } else {
+                    onSave(item.copy(amount = amount.trim(), category = category.trim(), description = description.trim(), notes = notes.trim()))
+                }
+            }) { Text("حفظ التعديلات") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+    )
 }
 
 @Composable private fun BudgetScreen(vm: FinanceViewModel) {
