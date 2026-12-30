@@ -149,7 +149,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     val query = searchQuery.trim().lowercase(Locale.ROOT)
     val rows = vm.transactions.value.filter { item ->
         val matchesType = filter == "الكل" || (filter == "الدخل" && item.type == "INCOME") || (filter == "المصروفات" && item.type == "EXPENSE")
-        val searchableText = listOf(item.description, item.category, item.notes, item.currency, item.amount.toPlainString()).joinToString(" ").lowercase(Locale.ROOT)
+        val searchableText = listOf(item.description, item.category, item.notes, item.currency, item.amount).joinToString(" ").lowercase(Locale.ROOT)
         matchesType && (query.isBlank() || searchableText.contains(query))
     }
     val visibleIds = rows.map { it.id }.toSet()
