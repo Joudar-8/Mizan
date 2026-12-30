@@ -103,7 +103,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
         item { SummaryCard("الصافي - $period", money(income - expense, vm.currency), "الدخل ناقص المصروفات", MaterialTheme.colorScheme.tertiaryContainer) }
         item { Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("إضافة عملية جديدة") } }
         item { Text("آخر العمليات", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-        items(vm.transactions.value.take(5)) { TransactionRow(it, vm.currency) {} }
+        items(vm.transactions.value.take(5)) { TransactionRow(it, vm.currency, {}, showDelete = false) }
         if (vm.transactions.value.isEmpty()) item { EmptyState("لا توجد عمليات بعد", "ابدأ بإضافة أول دخل أو مصروف.") }
     }
 }
@@ -118,16 +118,16 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("سجل العمليات", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("الكل", "الدخل", "المصروفات").forEach { FilterChip(selected = filter == it, onClick = { filter = it }, label = { Text(it) }) } }
-        if (rows.isEmpty()) EmptyState("لا توجد نتائج", "أضف عملية أو غيّر عامل التصفية.") else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) { items(rows, key = { it.id }) { row -> TransactionRow(row, vm.currency) { vm.delete(row) } } }
+        if (rows.isEmpty()) EmptyState("لا توجد نتائج", "أضف عملية أو غيّر عامل التصفية.") else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) { items(rows, key = { it.id }) { row -> TransactionRow(row, vm.currency, { vm.delete(row) }) } }
     }
 }
 
-@Composable private fun TransactionRow(item: FinanceTransaction, currency: String, onDelete: () -> Unit) {
+@Composable private fun TransactionRow(item: FinanceTransaction, currency: String, onDelete: () -> Unit, showDelete: Boolean = true) {
     Card(shape = RoundedCornerShape(14.dp)) { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(if (item.type == "INCOME") Icons.Default.TrendingUp else Icons.Default.TrendingDown, null, tint = if(item.type == "INCOME") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
         Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { Text(item.description.ifBlank { item.category }, fontWeight = FontWeight.SemiBold); Text("${item.category} • ${java.text.SimpleDateFormat("yyyy/MM/dd", Locale("ar")).format(Date(item.dateMillis))}", style = MaterialTheme.typography.bodySmall) }
         Text((if(item.type == "INCOME") "+" else "−") + money(item.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO, item.currency), fontWeight = FontWeight.Bold)
-        IconButton(onClick = onDelete) { Icon(Icons.Default.DeleteOutline, "حذف") }
+        if (showDelete) IconButton(onClick = onDelete) { Icon(Icons.Default.DeleteOutline, "حذف") }
     } }
 }
 
