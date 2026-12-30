@@ -1,6 +1,8 @@
 package com.mizan.finance.data
 
 import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 @Entity(tableName = "transactions")
@@ -21,7 +23,6 @@ data class MonthlyBudget(val yearMonth: String, val amount: String, val currency
 
 @Entity(tableName = "settings")
 data class AppSetting(@PrimaryKey val key: String, val value: String)
-
 
 /**
  * Stores non-secret metadata only. Never persist provider tokens, passwords or PINs here.
