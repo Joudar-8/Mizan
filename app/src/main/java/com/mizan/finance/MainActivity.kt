@@ -191,7 +191,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
             runCatching {
                 context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                     ?: throw IllegalStateException("تعذر فتح الملف المحدد")
-            }.onSuccess(vm::importFioCsv)
+            }.onSuccess { csv -> vm.importFioCsv(csv) }
                 .onFailure { vm.reportBankImportError(it.message ?: "تعذر فتح ملف كشف Fio") }
         }
     }
