@@ -328,7 +328,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
                 Text(item.description.ifBlank { item.category }, fontWeight = FontWeight.SemiBold)
                 Text("${item.category} • ${java.text.SimpleDateFormat("yyyy/MM/dd", Locale("ar")).format(Date(item.dateMillis))}", style = MaterialTheme.typography.bodySmall)
             }
-            Text((if(item.type == "INCOME") "+" else "−") + money(item.AmountParser.parse(amount) ?: BigDecimal.ZERO, item.currency), fontWeight = FontWeight.Bold)
+            Text((if(item.type == "INCOME") "+" else "−") + money(AmountParser.parse(item.amount) ?: BigDecimal.ZERO, item.currency), fontWeight = FontWeight.Bold)
             if (showDelete) {
                 IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "تعديل") }
                 IconButton(onClick = onDelete) { Icon(Icons.Default.DeleteOutline, "حذف") }
