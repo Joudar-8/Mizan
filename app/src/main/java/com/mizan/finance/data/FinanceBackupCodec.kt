@@ -87,7 +87,9 @@ object FinanceBackupCodec {
             "توجد عملية مالية غير صالحة في النسخة الاحتياطية"
         }
         require(s.transactions.map { it.id }.distinct().size == s.transactions.size) { "معرّفات العمليات مكررة" }
-        require(s.budgets.all { it.yearMonth.matches(Regex("\\d{4}-\\d{2}")) &&
+        require(s.budgets.map { it.yearMonth to it.currency }.distinct().size == s.budgets.size &&
+            s.budgets.all { it.yearMonth.matches(Regex("\\d{4}-\\d{2}")) &&
+            it.yearMonth.substringAfter("-").toIntOrNull()?.let { month -> month in 1..12 } == true &&
             it.amount.toBigDecimalOrNull()?.let { n -> n >= BigDecimal.ZERO } == true && it.currency.isNotBlank() }) {
             "توجد ميزانية غير صالحة في النسخة الاحتياطية"
         }
@@ -107,7 +109,7 @@ object FinanceBackupCodec {
                 it.providerTransactionId.isNotBlank() && it.amount.toBigDecimalOrNull()?.let { n -> n > BigDecimal.ZERO } == true &&
                 it.currency.isNotBlank() && it.direction in setOf("INCOME", "EXPENSE") &&
                 it.importStatus in setOf("PENDING", "IMPORTED", "IGNORED") &&
-                (it.financeTransactionId == null || it.financeTransactionId in transactionIds) }) {
+                (if (it.importStatus == "IMPORTED") it.financeTransactionId != null && it.financeTransactionId in transactionIds else it.financeTransactionId == null) }) {
             "توجد عمليات مصرفية غير صالحة أو ارتباطات مفقودة"
         }
     }

@@ -25,6 +25,8 @@ Run `gradle testDebugUnitTest assembleDebug` from the project root when Gradle 8
 - Arabic RTL interface and light/dark appearance toggle.
 - Local Room storage for transactions, monthly budgets, settings and bank-import staging.
 - Add income and expense entries.
+- Edit transactions and choose custom transaction dates.
+- Search the ledger by description, category, notes, currency or amount; filter by transaction type.
 - Individual and multi-select transaction deletion, with confirmation.
 - Optional bulk income-category update for previous income entries matching the same merchant/source description.
 - Daily, ISO-weekly and monthly dashboard totals.
@@ -32,6 +34,7 @@ Run `gradle testDebugUnitTest assembleDebug` from the project root when Gradle 8
 - Expense totals grouped by category.
 - Primary currency selector: EUR, USD, IQD, GBP, CZK, HUF, PLN, SAR and AED.
 - Fio CSV statement import with duplicate detection and a review-before-import flow.
+- Versioned JSON backup and restore for transactions, budgets, settings and bank-import data, with validation, preview and explicit replace confirmation.
 - Bank import staging prevents a bank row from being committed into the ledger more than once.
 - Offline-first operation; no sign-in and no bank passwords or PINs are requested.
 
@@ -43,10 +46,9 @@ Run `gradle testDebugUnitTest assembleDebug` from the project root when Gradle 8
 - Bank credentials, API tokens and provider secrets must never be embedded in the Android APK or stored in plaintext in the local database. A live Open Banking release requires a secure backend and confirmation of the appropriate regulated provider/TPP arrangement.
 
 ## Known limitations — work still required
-- Editing transactions, custom transaction dates and advanced date/category filters.
+- Advanced date/category filters and richer reporting views.
 - Currency conversion, exchange-rate management and historical-rate snapshots. Changing the primary currency does not convert historical transactions; totals only include records already denominated in the selected currency.
 - Budget conversion, charts, month-to-month comparisons and richer reports.
-- JSON/CSV backup and restore.
 - More UI and device-level testing, including accessibility and small-screen layout checks.
 
 Mizan is under active development. Do not treat the current debug build as a finished financial product. Review the latest GitHub Actions run and the known limitations above before installing or relying on a build.
