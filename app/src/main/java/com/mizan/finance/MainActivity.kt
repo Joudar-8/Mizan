@@ -81,13 +81,20 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     fun saveBudget(value: String) = viewModelScope.launch { runCatching { repo.setBudget(repo.monthKey(), value, currency); budget = value }.onFailure { message = it.message } }
     fun changeCurrency(code: String) = viewModelScope.launch { repo.setPrimaryCurrency(code); currency = code; budget = repo.budget(repo.monthKey(), code)?.amount ?: "" }
     fun reportBankImportError(error: String) { message = error }
-    fun importFioCsv(csv: String) = viewModelScope.launch {
+    fun importFioCsv(csv: String) = importBankCsv(csv, "fio")
+    fun importRevolutCsv(csv: String) = importBankCsv(csv, "revolut")
+
+    private fun importBankCsv(csv: String, providerId: String) = viewModelScope.launch {
+        val providerName = if (providerId == "revolut") "Revolut" else "Fio"
         runCatching {
             val parsed = withContext(Dispatchers.Default) { FioCsvParser.parse(csv) }
-            withContext(Dispatchers.IO) { repo.stageFioStatement(parsed) }
+            withContext(Dispatchers.IO) {
+                if (providerId == "revolut") repo.stageRevolutStatement(parsed)
+                else repo.stageFioStatement(parsed)
+            }
         }
-            .onSuccess { (count, duplicates) -> message = "تمت إضافة $count عملية للمراجعة، وتم تجاوز $duplicates عملية مكررة" }
-            .onFailure { message = it.message ?: "تعذر قراءة كشف Fio" }
+            .onSuccess { (count, duplicates) -> message = "($providerName) تمت إضافة $count عملية للمراجعة، وتم تجاوز $duplicates عملية مكررة" }
+            .onFailure { message = it.message ?: "تعذر قراءة كشف $providerName" }
     }
     fun importBankReview(id: Long) = viewModelScope.launch { runCatching { repo.importStagedBankTransaction(id) }.onSuccess { message = if (it) "تم استيراد العملية إلى سجل ميزان" else "هذه العملية لم تعد معلّقة أو سبق استيرادها" }.onFailure { message = it.message ?: "تعذر استيراد العملية" } }
     fun ignoreBankReview(id: Long) = viewModelScope.launch { runCatching { repo.ignoreStagedBankTransaction(id) }.onSuccess { message = "تم تجاهل العملية المصرفية" }.onFailure { message = it.message ?: "تعذر تجاهل العملية" } }
