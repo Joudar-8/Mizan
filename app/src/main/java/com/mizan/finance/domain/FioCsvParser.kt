@@ -48,7 +48,7 @@ object FioCsvParser {
             val cells = splitCsvLine(line, delimiter)
             val dateText = cells.getOrNull(dateIndex)?.trim().orEmpty()
             val amountText = cells.getOrNull(amountIndex)?.trim().orEmpty()
-            if (dateText.isBlank() || amountText.isBlank()) return@mapIndexedNotNull null
+            if (dateText.isBlank() || amountText.isBlank()) return@mapNotNull null
             val signedAmount = parseAmount(amountText)
             if (signedAmount.compareTo(BigDecimal.ZERO) == 0) return@mapIndexedNotNull null
             val date = parseDate(dateText)
