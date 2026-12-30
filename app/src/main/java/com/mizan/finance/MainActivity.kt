@@ -131,7 +131,6 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     var tab by remember { mutableStateOf(0) }
     var period by remember { mutableStateOf("اليوم") }
     var showAdd by remember { mutableStateOf(false) }
-    var showBudget by remember { mutableStateOf(false) }
     val dark = vm.darkMode
     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
         CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) {
@@ -150,7 +149,6 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
                 }
             }
             if (showAdd) AddTransactionDialog(onDismiss = { showAdd = false }, onSave = { type, amount, category, desc, notes, applyAll, dateMillis -> vm.add(type, amount, category, desc, notes, applyAll, dateMillis); showAdd = false })
-            if (showBudget) BudgetDialog(vm.budget, { showBudget = false }) { vm.saveBudget(it); showBudget = false }
             vm.message?.let { msg -> AlertDialog(onDismissRequest = vm::dismissMessage, confirmButton = { TextButton(onClick = vm::dismissMessage) { Text("حسناً") } }, text = { Text(msg) }) }
         }
     }
@@ -500,7 +498,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
                             Text(year.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("الدخل"); Text(money(income, vm.currency), fontWeight = FontWeight.SemiBold) }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("المصروفات"); Text(money(expense, vm.currency), fontWeight = FontWeight.SemiBold) }
-                            Divider()
+                            HorizontalDivider()
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("صافي السنة", fontWeight = FontWeight.Bold); Text(money(income - expense, vm.currency), fontWeight = FontWeight.Bold) }
                             Text("الرصيد التراكمي حتى نهاية السنة: ${money(FinanceCalculations.balanceBefore(rows, vm.currency, FinanceCalculations.yearBounds(year, zone).second), vm.currency)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -763,7 +761,7 @@ private fun decodeBankCsv(bytes: ByteArray): String {
         Box { OutlinedButton(onClick = { expanded = true }) { Text("${vm.currency}  •  تغيير العملة") }; DropdownMenu(expanded, { expanded = false }) { listOf("EUR", "USD", "IQD", "GBP", "CZK", "HUF", "PLN", "SAR", "AED").forEach { DropdownMenuItem(text = { Text(it) }, onClick = { vm.changeCurrency(it); expanded = false }) } } }
         Text("ملاحظة: لا يتم تحويل العمليات المسجلة تلقائياً عند تغيير العملة. تبقى كل عملية محفوظة بعملتها الأصلية.", style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically) { Text("الوضع الداكن", Modifier.weight(1f)); Switch(dark, onDark) }
-        Divider()
+        HorizontalDivider()
         Text("النسخ الاحتياطي والاستعادة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("يحفظ الملف معاملاتك وميزانياتك وإعداداتك وبيانات استيراد البنوك. لا يحتوي على كلمات مرور أو رموز دخول مصرفية.", style = MaterialTheme.typography.bodySmall)
         Button(onClick = { exportLauncher.launch("mizan-backup.json") }, modifier = Modifier.fillMaxWidth()) {
@@ -843,7 +841,6 @@ private fun decodeBankCsv(bytes: ByteArray): String {
     if (showBulkConfirm) AlertDialog(onDismissRequest = { showBulkConfirm = false }, title = { Text("تأكيد تحديث التصنيفات") }, text = { Text("سيتم تغيير تصنيف جميع عمليات الدخل السابقة والحالية المسجلة باسم هذا التاجر إلى «${category.ifBlank { "أخرى" }}». هل تريد المتابعة؟") }, confirmButton = { TextButton(onClick = { showBulkConfirm = false; onSave(type, amount, category.ifBlank { "أخرى" }, desc, notes, true, selectedDate) }) { Text("تأكيد وتحديث الكل") } }, dismissButton = { TextButton(onClick = { showBulkConfirm = false }) { Text("العودة") } })
 }
 
-@Composable private fun BudgetDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) { var value by remember { mutableStateOf(current) }; AlertDialog(onDismissRequest = onDismiss, title = { Text("الميزانية") }, text = { OutlinedTextField(value, { value = it }, label = { Text("المبلغ") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)) }, confirmButton = { TextButton(onClick = { onSave(value) }) { Text("حفظ") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }) }
 
 @Composable private fun EmptyState(title: String, body: String) { Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.Inbox, null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(40.dp)); Text(title, fontWeight = FontWeight.SemiBold); Text(body, style = MaterialTheme.typography.bodySmall) } }
 private fun money(value: BigDecimal, currency: String): String = try { NumberFormat.getNumberInstance(Locale("ar")).apply { minimumFractionDigits = 2; maximumFractionDigits = 2 }.format(value) + " " + currency } catch (_: Exception) { "$value $currency" }
