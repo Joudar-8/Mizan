@@ -58,6 +58,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     fun delete(item: FinanceTransaction) = viewModelScope.launch { repo.delete(item); message = "تم حذف العملية" }
     fun saveBudget(value: String) = viewModelScope.launch { runCatching { repo.setBudget(repo.monthKey(), value, currency); budget = value }.onFailure { message = it.message } }
     fun changeCurrency(code: String) = viewModelScope.launch { repo.setPrimaryCurrency(code); currency = code; budget = repo.budget(repo.monthKey(), code)?.amount ?: "" }
+    fun reportBankImportError(error: String) { message = error }
     fun importFioCsv(csv: String) = viewModelScope.launch {
         runCatching { repo.stageFioStatement(FioCsvParser.parse(csv)) }
             .onSuccess { (count, duplicates) -> message = "تمت إضافة $count عملية للمراجعة، وتم تجاوز $duplicates عملية مكررة" }
@@ -190,7 +191,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
                 context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                     ?: throw IllegalStateException("تعذر فتح الملف المحدد")
             }.onSuccess(vm::importFioCsv)
-                .onFailure { vm.dismissMessage() }
+                .onFailure { vm.reportBankImportError(it.message ?: "تعذر فتح ملف كشف Fio") }
         }
     }
     LazyColumn(
