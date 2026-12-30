@@ -5,13 +5,12 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.WeekFields
-import java.util.Locale
 
 object FinanceCalculations {
     fun periodBounds(period: String, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): Pair<Long, Long> {
         val start = when (period) {
             "اليوم" -> today
-            "الأسبوع" -> today.with(WeekFields.of(Locale("ar")).dayOfWeek(), 1)
+            "الأسبوع" -> today.with(WeekFields.ISO.dayOfWeek(), 1)
             else -> today.withDayOfMonth(1)
         }
         val endExclusive = when (period) {
