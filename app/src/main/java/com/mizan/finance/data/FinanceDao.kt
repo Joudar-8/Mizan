@@ -10,6 +10,7 @@ interface FinanceDao {
     @Insert suspend fun insertTransaction(item: FinanceTransaction): Long
     @Update suspend fun updateTransaction(item: FinanceTransaction)
     @Delete suspend fun deleteTransaction(item: FinanceTransaction)
+    @Query("DELETE FROM transactions WHERE id IN (:ids)") suspend fun deleteTransactions(ids: List<Long>): Int
     @Query("UPDATE transactions SET category = :category WHERE type = 'INCOME' AND LOWER(TRIM(description)) = LOWER(TRIM(:merchant))") suspend fun updateIncomeCategoryForMerchant(merchant: String, category: String): Int
     @Query("SELECT * FROM bank_connections ORDER BY createdAt DESC") fun observeBankConnections(): Flow<List<BankConnectionEntity>>
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertBankConnection(item: BankConnectionEntity): Long
