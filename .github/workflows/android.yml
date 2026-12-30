@@ -29,7 +29,13 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Run unit tests
-        run: gradle testDebugUnitTest
+        run: gradle testDebugUnitTest --stacktrace
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mizan-unit-test-reports
+          path: app/build/test-results/testDebugUnitTest/
       - name: Build debug APK
         run: gradle assembleDebug
       - name: Upload debug APK
