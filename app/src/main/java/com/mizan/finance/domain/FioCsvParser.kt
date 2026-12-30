@@ -44,7 +44,7 @@ object FioCsvParser {
         require(dateIndex >= 0 && amountIndex >= 0) {
             "تعذر التعرّف على أعمدة التاريخ والمبلغ في كشف Fio. استخدم تصدير CSV الأصلي من Fio."
         }
-        return lines.drop(1).mapIndexedNotNull { rowIndex, line ->
+        return lines.drop(1).mapNotNull { line ->
             val cells = splitCsvLine(line, delimiter)
             val dateText = cells.getOrNull(dateIndex)?.trim().orEmpty()
             val amountText = cells.getOrNull(amountIndex)?.trim().orEmpty()
@@ -58,7 +58,7 @@ object FioCsvParser {
             val description = descriptionIndexes.mapNotNull { cells.getOrNull(it)?.trim()?.takeIf(String::isNotBlank) }
                 .distinct().joinToString(" • ").ifBlank { "عملية Fio" }
             val providerId = cells.getOrNull(idIndex)?.trim()?.takeIf { it.isNotBlank() }
-                ?: sha256("$dateText|$amountText|$currency|$description|$rowIndex")
+                ?: sha256(cells.joinToString("\u001f") { it.trim() })
             ParsedFioTransaction(
                 providerTransactionId = providerId,
                 amount = signedAmount.abs().stripTrailingZeros().toPlainString(),
