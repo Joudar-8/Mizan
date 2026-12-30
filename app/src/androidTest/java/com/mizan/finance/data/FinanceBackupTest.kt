@@ -78,6 +78,27 @@ class FinanceBackupTest {
         assertThrows(IllegalArgumentException::class.java) {
             FinanceBackupCodec.decode(invalidAmount)
         }
+
+        val connection = BankConnectionEntity(
+            id = 201, providerId = "fio", institutionId = "fio-csv",
+            institutionName = "Fio banka", accountReference = "CSV statement",
+            accountName = "Main", currency = "EUR", connectionStatus = "STATEMENT_IMPORT"
+        )
+        val staged = BankImportedTransactionEntity(
+            id = 301, bankConnectionId = 201, providerTransactionId = "fio-row-2",
+            amount = "8.00", currency = "EUR", direction = "EXPENSE",
+            description = "Coffee", bookingDateMillis = 1_735_689_600_000,
+            importStatus = "PENDING", financeTransactionId = null
+        )
+        val withBankReference = snapshot.copy(
+            bankConnections = listOf(connection),
+            bankImportedTransactions = listOf(staged)
+        )
+        val brokenReference = FinanceBackupCodec.encode(withBankReference)
+            .replaceFirst("\"bankConnectionId\": 201", "\"bankConnectionId\": 999")
+        assertThrows(IllegalArgumentException::class.java) {
+            FinanceBackupCodec.decode(brokenReference)
+        }
     }
 
     @Test

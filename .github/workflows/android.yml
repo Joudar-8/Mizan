@@ -51,3 +51,5 @@ jobs:
           profile: pixel_2
           disable-animations: true
           script: gradle connectedDebugAndroidTest
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
