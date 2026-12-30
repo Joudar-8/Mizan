@@ -33,6 +33,13 @@ class FinanceCalculationsTest {
     }
 
     @Test
+    fun monthBoundsSupportPreviousMonthAcrossYearBoundary() {
+        val (start, end) = FinanceCalculations.monthBounds(-1, LocalDate.of(2027, 1, 15), utc)
+        assertEquals(LocalDate.of(2026, 12, 1).atStartOfDay(utc).toInstant().toEpochMilli(), start)
+        assertEquals(LocalDate.of(2027, 1, 1).atStartOfDay(utc).toInstant().toEpochMilli(), end)
+    }
+
+    @Test
     fun totalsExcludeOtherCurrenciesAndEndBoundary() {
         val rows = listOf(
             tx("INCOME", "100.25", "EUR", 1_000L),
