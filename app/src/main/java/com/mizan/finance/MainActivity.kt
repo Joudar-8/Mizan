@@ -289,7 +289,6 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("آخر العمليات", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                TextButton(onClick = { }) { Text(" ") }
             }
         }
         if (recent.isEmpty()) {
