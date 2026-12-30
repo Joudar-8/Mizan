@@ -328,6 +328,16 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
     }
 }
 
+@Composable private fun SummaryCard(title: String, value: String, subtitle: String, color: Color, modifier: Modifier = Modifier) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = color), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
 @Composable private fun TransactionsScreen(vm: FinanceViewModel, transactions: List<FinanceTransaction>) {
     var filter by remember { mutableStateOf("الكل") }
     var dateFilter by remember { mutableStateOf("كل الفترات") }
