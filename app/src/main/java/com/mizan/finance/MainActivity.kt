@@ -266,6 +266,8 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     var category by remember(item.id) { mutableStateOf(item.category) }
     var description by remember(item.id) { mutableStateOf(item.description) }
     var notes by remember(item.id) { mutableStateOf(item.notes) }
+    var selectedDate by remember(item.id) { mutableLongStateOf(item.dateMillis) }
+    var showDatePicker by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -274,7 +276,10 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (item.type == "INCOME") "دخل" else "مصروف", style = MaterialTheme.typography.labelLarge)
-                Text("العملة: ${item.currency} • التاريخ: ${java.text.SimpleDateFormat("yyyy/MM/dd", Locale("ar")).format(Date(item.dateMillis))}", style = MaterialTheme.typography.bodySmall)
+                Text("العملة: ${item.currency}", style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = { showDatePicker = true }) {
+                    Text("تاريخ العملية: " + java.text.SimpleDateFormat("yyyy/MM/dd", Locale("ar")).format(Date(selectedDate)))
+                }
                 OutlinedTextField(amount, { amount = it; error = null }, label = { Text("المبلغ") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                 OutlinedTextField(category, { category = it }, label = { Text("التصنيف") }, singleLine = true)
                 OutlinedTextField(description, { description = it }, label = { Text("الوصف") }, singleLine = true)
@@ -295,6 +300,13 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
     )
+    if (showDatePicker) {
+        MizanDatePickerDialog(
+            initialDateMillis = selectedDate,
+            onDismiss = { showDatePicker = false },
+            onSelect = { selectedDate = it; showDatePicker = false }
+        )
+    }
 }
 
 @Composable private fun BudgetScreen(vm: FinanceViewModel) {
@@ -469,7 +481,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
         OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات") })
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     } }, confirmButton = { TextButton(onClick = { if (amount.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } != true) error = "أدخل مبلغاً صحيحاً" else if (type == "INCOME" && applyToMerchant && desc.isNotBlank()) showBulkConfirm = true else onSave(type, amount, category.ifBlank { "أخرى" }, desc, notes, false, selectedDate) }) { Text("حفظ") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
-    if (showDatePicker) MizanDatePickerDialog(initialDateMillis = selectedDate, onDismiss = { showDatePicker = false }, onSelect = { selectedDate = it; showDatePicker = false })
+    if (showDatePicker) { MizanDatePickerDialog(initialDateMillis = selectedDate, onDismiss = { showDatePicker = false }, onSelect = { selectedDate = it; showDatePicker = false }) }
     if (showBulkConfirm) AlertDialog(onDismissRequest = { showBulkConfirm = false }, title = { Text("تأكيد تحديث التصنيفات") }, text = { Text("سيتم تغيير تصنيف جميع عمليات الدخل السابقة والحالية المسجلة باسم هذا التاجر إلى «${category.ifBlank { "أخرى" }}». هل تريد المتابعة؟") }, confirmButton = { TextButton(onClick = { showBulkConfirm = false; onSave(type, amount, category.ifBlank { "أخرى" }, desc, notes, true, selectedDate) }) { Text("تأكيد وتحديث الكل") } }, dismissButton = { TextButton(onClick = { showBulkConfirm = false }) { Text("العودة") } })
 }
 
