@@ -34,6 +34,9 @@ import com.mizan.finance.domain.FioCsvParser
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.*
@@ -76,7 +79,10 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     fun changeCurrency(code: String) = viewModelScope.launch { repo.setPrimaryCurrency(code); currency = code; budget = repo.budget(repo.monthKey(), code)?.amount ?: "" }
     fun reportBankImportError(error: String) { message = error }
     fun importFioCsv(csv: String) = viewModelScope.launch {
-        runCatching { repo.stageFioStatement(FioCsvParser.parse(csv)) }
+        runCatching {
+            val parsed = withContext(Dispatchers.Default) { FioCsvParser.parse(csv) }
+            withContext(Dispatchers.IO) { repo.stageFioStatement(parsed) }
+        }
             .onSuccess { (count, duplicates) -> message = "تمت إضافة $count عملية للمراجعة، وتم تجاوز $duplicates عملية مكررة" }
             .onFailure { message = it.message ?: "تعذر قراءة كشف Fio" }
     }
@@ -84,17 +90,20 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     fun ignoreBankReview(id: Long) = viewModelScope.launch { runCatching { repo.ignoreStagedBankTransaction(id) }.onSuccess { message = "تم تجاهل العملية المصرفية" }.onFailure { message = it.message ?: "تعذر تجاهل العملية" } }
     fun dismissMessage() { message = null }
     fun createBackup(onReady: (String) -> Unit) = viewModelScope.launch {
-        runCatching { FinanceBackupCodec.encode(repo.backupSnapshot()) }
+        runCatching {
+            val snapshot = withContext(Dispatchers.IO) { repo.backupSnapshot() }
+            withContext(Dispatchers.Default) { FinanceBackupCodec.encode(snapshot) }
+        }
             .onSuccess(onReady)
             .onFailure { message = it.message ?: "تعذر إنشاء النسخة الاحتياطية" }
     }
     fun inspectBackup(json: String, onValid: (FinanceBackupSnapshot) -> Unit) = viewModelScope.launch {
-        runCatching { FinanceBackupCodec.decode(json) }
+        runCatching { withContext(Dispatchers.Default) { FinanceBackupCodec.decode(json) } }
             .onSuccess(onValid)
             .onFailure { message = it.message ?: "ملف النسخة الاحتياطية غير صالح" }
     }
     fun restoreBackup(snapshot: FinanceBackupSnapshot) = viewModelScope.launch {
-        runCatching { repo.restoreBackup(snapshot) }
+        runCatching { withContext(Dispatchers.IO) { repo.restoreBackup(snapshot) } }
             .onSuccess {
                 currency = repo.primaryCurrency()
                 budget = repo.budget(repo.monthKey(), currency)?.amount ?: ""
@@ -392,7 +401,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
 @Composable private fun BudgetScreen(vm: FinanceViewModel, transactions: List<FinanceTransaction>) {
     val (_, expense) = vm.totals("الشهر", transactions)
     val budget = AmountParser.parse(vm.budget) ?: BigDecimal.ZERO
-    val rawRatio = if (budget > BigDecimal.ZERO) (expense.toFloat() / budget.toFloat()).coerceAtLeast(0f) else 0f
+    val rawRatio = if (budget > BigDecimal.ZERO) expense.divide(budget, 6, java.math.RoundingMode.HALF_UP).toFloat().coerceAtLeast(0f) else 0f
     val ratio = rawRatio.coerceIn(0f, 1f)
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("الميزانية الشهرية", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -574,9 +583,9 @@ private fun CategoryExpenseChart(items: List<Pair<String, BigDecimal>>, currency
 @Composable
 private fun ReportBar(label: String, value: BigDecimal, maximum: BigDecimal, color: androidx.compose.ui.graphics.Color, currency: String) {
     val fraction = if (maximum <= BigDecimal.ZERO) 0f else
-        (value.toDouble() / maximum.toDouble()).toFloat().coerceIn(0f, 1f)
+        value.divide(maximum, 6, java.math.RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, modifier = Modifier.width(78.dp), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        Text(label, modifier = Modifier.width(78.dp), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(color))
         }
@@ -584,13 +593,33 @@ private fun ReportBar(label: String, value: BigDecimal, maximum: BigDecimal, col
     }
 }
 
+
+private fun decodeBankCsv(bytes: ByteArray): String {
+    val candidates = listOf(Charsets.UTF_8, java.nio.charset.Charset.forName("windows-1250"), java.nio.charset.Charset.forName("ISO-8859-2"))
+    for (charset in candidates) {
+        try {
+            val decoder = charset.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+            return decoder.decode(java.nio.ByteBuffer.wrap(bytes)).toString().removePrefix("\uFEFF")
+        } catch (_: java.nio.charset.CharacterCodingException) {
+            // Try the next supported Central European encoding.
+        }
+    }
+    throw IllegalArgumentException("ترميز ملف CSV غير مدعوم")
+}
+
 @Composable private fun BankAccountsScreen(vm: FinanceViewModel, bankConnections: List<BankConnectionEntity>, pendingBankReviews: List<BankReviewItem>) {
     val context = LocalContext.current
+    val ioScope = rememberCoroutineScope()
     val fioCsvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
+        if (uri != null) ioScope.launch {
             runCatching {
-                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                    ?: throw IllegalStateException("تعذر فتح الملف المحدد")
+                withContext(Dispatchers.IO) {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("تعذر فتح الملف المحدد")
+                    decodeBankCsv(bytes)
+                }
             }.onSuccess { csv -> vm.importFioCsv(csv) }
                 .onFailure { vm.reportBankImportError(it.message ?: "تعذر فتح ملف كشف Fio") }
         }
@@ -677,23 +706,30 @@ private fun ReportBar(label: String, value: BigDecimal, maximum: BigDecimal, col
 
 @Composable private fun SettingsScreen(vm: FinanceViewModel, dark: Boolean, onDark: (Boolean) -> Unit) {
     val context = LocalContext.current
+    val ioScope = rememberCoroutineScope()
     var pendingRestore by remember { mutableStateOf<FinanceBackupSnapshot?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) vm.createBackup { json ->
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(json) }
-                    ?: throw IllegalStateException("تعذر إنشاء ملف النسخة الاحتياطية")
-            }.onSuccess { vm.reportBankImportError("تم حفظ النسخة الاحتياطية بنجاح") }
-             .onFailure { vm.reportBankImportError(it.message ?: "تعذر حفظ النسخة الاحتياطية") }
+            ioScope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(json) }
+                            ?: throw IllegalStateException("تعذر إنشاء ملف النسخة الاحتياطية")
+                    }
+                }.onSuccess { vm.reportBankImportError("تم حفظ النسخة الاحتياطية بنجاح") }
+                    .onFailure { vm.reportBankImportError(it.message ?: "تعذر حفظ النسخة الاحتياطية") }
+            }
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
+        if (uri != null) ioScope.launch {
             runCatching {
-                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                    ?: throw IllegalStateException("تعذر قراءة الملف المحدد")
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: throw IllegalStateException("تعذر قراءة الملف المحدد")
+                }
             }.onSuccess { json -> vm.inspectBackup(json) { pendingRestore = it } }
-             .onFailure { vm.reportBankImportError(it.message ?: "تعذر قراءة ملف النسخة الاحتياطية") }
+                .onFailure { vm.reportBankImportError(it.message ?: "تعذر قراءة ملف النسخة الاحتياطية") }
         }
     }
 
