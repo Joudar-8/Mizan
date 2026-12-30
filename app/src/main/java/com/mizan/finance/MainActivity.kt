@@ -301,7 +301,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
         AlertDialog(
             onDismissRequest = { pendingDeleteIds = emptySet() },
             title = { Text(if (count == 1) "تأكيد حذف العملية" else "تأكيد حذف العمليات") },
-            text = { Text(if (count == 1) "هل تريد حذف هذه العملية نهائياً؟" else "هل تريد حذف $count عملية محددة نهائياً؟ لا يمكن التراجع عن هذا الإجراء.") },
+            text = { Text((if (count == 1) "هل تريد حذف هذه العملية؟" else "هل تريد حذف $count عملية محددة؟") + " إذا كانت هناك عملية مستوردة من كشف بنك، فسيتم حذفها من السجل وإعادتها إلى قائمة المراجعة البنكية؛ ويمكن استيرادها مرة أخرى. لا يمكن التراجع عن حذف عمليات السجل.") },
             confirmButton = {
                 TextButton(onClick = {
                     vm.deleteTransactions(pendingDeleteIds)
