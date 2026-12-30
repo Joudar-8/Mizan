@@ -11,6 +11,16 @@ interface FinanceDao {
     @Update suspend fun updateTransaction(item: FinanceTransaction)
     @Delete suspend fun deleteTransaction(item: FinanceTransaction)
     @Query("UPDATE transactions SET category = :category WHERE type = 'INCOME' AND LOWER(TRIM(description)) = LOWER(TRIM(:merchant))") suspend fun updateIncomeCategoryForMerchant(merchant: String, category: String): Int
+    @Query("SELECT * FROM bank_connections ORDER BY createdAt DESC") fun observeBankConnections(): Flow<List<BankConnectionEntity>>
+    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertBankConnection(item: BankConnectionEntity): Long
+    @Update suspend fun updateBankConnection(item: BankConnectionEntity)
+    @Delete suspend fun deleteBankConnection(item: BankConnectionEntity)
+    @Query("SELECT * FROM bank_connections WHERE id = :id LIMIT 1") suspend fun getBankConnection(id: Long): BankConnectionEntity?
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertBankImportedTransaction(item: BankImportedTransactionEntity): Long
+    @Query("SELECT * FROM bank_imported_transactions WHERE bankConnectionId = :connectionId AND importStatus = 'PENDING' ORDER BY bookingDateMillis DESC")
+    fun observePendingBankTransactions(connectionId: Long): Flow<List<BankImportedTransactionEntity>>
+    @Query("UPDATE bank_imported_transactions SET importStatus = :status, financeTransactionId = :financeTransactionId WHERE id = :id")
+    suspend fun updateBankImportStatus(id: Long, status: String, financeTransactionId: Long?)
     @Query("DELETE FROM transactions") suspend fun clearTransactions()
     @Query("SELECT * FROM budgets WHERE yearMonth = :month AND currency = :currency LIMIT 1") suspend fun getBudget(month: String, currency: String): MonthlyBudget?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putBudget(budget: MonthlyBudget)
