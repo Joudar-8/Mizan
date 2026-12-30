@@ -465,6 +465,14 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
             Triple(year, income, expense)
         }
     }
+    val totalBalance = remember(rows, vm.currency) { FinanceCalculations.balance(rows, vm.currency) }
+    val annualBalances = remember(rows, annualSummaries, vm.currency, zone) {
+        annualSummaries.associate { summary ->
+            val year = summary.first
+            year to FinanceCalculations.balanceBefore(rows, vm.currency, FinanceCalculations.yearBounds(year, zone).second)
+        }
+    }
+    val selectedYearBalance = remember(rows, vm.currency, yearBounds) { FinanceCalculations.balanceBefore(rows, vm.currency, yearBounds.second) }
     val monthCurrentBounds = remember(zone) { FinanceCalculations.monthBounds(0, java.time.LocalDate.now(), zone) }
     val monthPreviousBounds = remember(zone) { FinanceCalculations.monthBounds(-1, java.time.LocalDate.now(), zone) }
     val monthIncome = remember(rows, vm.currency, monthCurrentBounds) { FinanceCalculations.sum(rows, "INCOME", vm.currency, monthCurrentBounds.first, monthCurrentBounds.second) }
@@ -486,7 +494,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
             }
         }
         if (reportScope == "كل السنوات") {
-            item { SummaryCard("الرصيد الكلي لكل السنوات", money(FinanceCalculations.balance(rows, vm.currency), vm.currency), "مجموع الدخل ناقص المصروفات لكل العمليات المسجلة بالعملة الرئيسية", MaterialTheme.colorScheme.primaryContainer) }
+            item { SummaryCard("الرصيد الكلي لكل السنوات", money(totalBalance, vm.currency), "مجموع الدخل ناقص المصروفات لكل العمليات المسجلة بالعملة الرئيسية", MaterialTheme.colorScheme.primaryContainer) }
             item { Text("المقارنة السنوية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
             item { AnnualComparisonChart(annualSummaries, vm.currency) }
             if (annualSummaries.isEmpty()) {
@@ -500,7 +508,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("المصروفات"); Text(money(expense, vm.currency), fontWeight = FontWeight.SemiBold) }
                             HorizontalDivider()
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("صافي السنة", fontWeight = FontWeight.Bold); Text(money(income - expense, vm.currency), fontWeight = FontWeight.Bold) }
-                            Text("الرصيد التراكمي حتى نهاية السنة: ${money(FinanceCalculations.balanceBefore(rows, vm.currency, FinanceCalculations.yearBounds(year, zone).second), vm.currency)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("الرصيد التراكمي حتى نهاية السنة: ${money(annualBalances[year] ?: BigDecimal.ZERO, vm.currency)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -517,7 +525,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
             item { SummaryCard("إجمالي الدخل في $selectedYear", money(yearIncome, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer) }
             item { SummaryCard("إجمالي المصروفات في $selectedYear", money(yearExpense, vm.currency), "", MaterialTheme.colorScheme.errorContainer) }
             item { SummaryCard("صافي السنة", money(yearIncome - yearExpense, vm.currency), "دخل السنة ناقص مصروفاتها", MaterialTheme.colorScheme.tertiaryContainer) }
-            item { SummaryCard("الرصيد التراكمي حتى نهاية $selectedYear", money(FinanceCalculations.balanceBefore(rows, vm.currency, yearBounds.second), vm.currency), "يشمل صافي السنوات السابقة والعمليات حتى نهاية السنة المحددة", MaterialTheme.colorScheme.primaryContainer) }
+            item { SummaryCard("الرصيد التراكمي حتى نهاية $selectedYear", money(selectedYearBalance, vm.currency), "يشمل صافي السنوات السابقة والعمليات حتى نهاية السنة المحددة", MaterialTheme.colorScheme.primaryContainer) }
             item { Text("مقارنة مع ${selectedYear - 1}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
             item { SummaryCard("دخل السنة السابقة", money(previousYearIncome, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer) }
             item { SummaryCard("مصروفات السنة السابقة", money(previousYearExpense, vm.currency), "", MaterialTheme.colorScheme.errorContainer) }
