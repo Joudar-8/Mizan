@@ -22,6 +22,25 @@ interface FinanceDao {
     fun observePendingBankTransactions(connectionId: Long): Flow<List<BankImportedTransactionEntity>>
     @Query("UPDATE bank_imported_transactions SET importStatus = :status, financeTransactionId = :financeTransactionId WHERE id = :id")
     suspend fun updateBankImportStatus(id: Long, status: String, financeTransactionId: Long?)
+
+    @Transaction
+    suspend fun commitStagedBankTransaction(stagedId: Long): Long? {
+        val staged = getBankImportedTransaction(stagedId) ?: return null
+        if (staged.importStatus != "PENDING") return null
+        val financeId = insertTransaction(
+            FinanceTransaction(
+                type = staged.direction,
+                amount = staged.amount,
+                currency = staged.currency,
+                category = "غير مصنف",
+                dateMillis = staged.bookingDateMillis,
+                description = staged.description,
+                notes = "مستوردة من اتصال مصرفي"
+            )
+        )
+        updateBankImportStatus(staged.id, "IMPORTED", financeId)
+        return financeId
+    }
     @Query("DELETE FROM transactions") suspend fun clearTransactions()
     @Query("SELECT * FROM budgets WHERE yearMonth = :month AND currency = :currency LIMIT 1") suspend fun getBudget(month: String, currency: String): MonthlyBudget?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putBudget(budget: MonthlyBudget)
