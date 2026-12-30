@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
 class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     val transactions = repo.transactions.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val bankConnections = repo.bankConnections.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val pendingBankReviews = repo.pendingBankReviews.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     var currency by mutableStateOf("EUR"); private set
     var budget by mutableStateOf(""); private set
     var message by mutableStateOf<String?>(null); private set
@@ -55,6 +56,8 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     fun delete(item: FinanceTransaction) = viewModelScope.launch { repo.delete(item); message = "تم حذف العملية" }
     fun saveBudget(value: String) = viewModelScope.launch { runCatching { repo.setBudget(repo.monthKey(), value, currency); budget = value }.onFailure { message = it.message } }
     fun changeCurrency(code: String) = viewModelScope.launch { repo.setPrimaryCurrency(code); currency = code; budget = repo.budget(repo.monthKey(), code)?.amount ?: "" }
+    fun importBankReview(id: Long) = viewModelScope.launch { runCatching { repo.importStagedBankTransaction(id) }.onSuccess { message = if (it) "تم استيراد العملية إلى سجل ميزان" else "هذه العملية لم تعد معلّقة أو سبق استيرادها" }.onFailure { message = it.message ?: "تعذر استيراد العملية" } }
+    fun ignoreBankReview(id: Long) = viewModelScope.launch { runCatching { repo.ignoreStagedBankTransaction(id) }.onSuccess { message = "تم تجاهل العملية المصرفية" }.onFailure { message = it.message ?: "تعذر تجاهل العملية" } }
     fun dismissMessage() { message = null }
     fun totals(period: String): Pair<BigDecimal, BigDecimal> {
         val bounds = FinanceCalculations.periodBounds(period)
@@ -197,6 +200,24 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
         item { BankProviderCard("Fio banka", "واجهة Fio API مخصصة لكشوف الحسابات والمعاملات.", "الاتصال المباشر قيد التطوير") }
         item { BankProviderCard("Revolut", "يتطلب موافقة Open Banking وتكاملاً خلفياً آمناً.", "بانتظار إعداد مزود Open Banking") }
         item { BankProviderCard("البنوك الأوروبية الأخرى", "سيتم دعمها عبر مزود تجميع مصرفي بعد التحقق من التغطية.", "لم يتم اختيار المزود النهائي") }
+        item { Text("عمليات بانتظار المراجعة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        if (vm.pendingBankReviews.value.isEmpty()) {
+            item { EmptyState("لا توجد عمليات معلّقة", "ستظهر هنا العمليات بعد استيرادها من مزود مصرفي. لا يوجد اتصال مباشر مفعّل حالياً.") }
+        } else {
+            items(vm.pendingBankReviews.value, key = { it.transaction.id }) { review ->
+                Card(shape = RoundedCornerShape(14.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(review.transaction.description.ifBlank { "عملية مصرفية" }, fontWeight = FontWeight.Bold)
+                        Text(review.institutionName + " • " + review.transaction.currency + " • " + java.text.SimpleDateFormat("yyyy/MM/dd", Locale("ar")).format(Date(review.transaction.bookingDateMillis)), style = MaterialTheme.typography.bodySmall)
+                        Text((if (review.transaction.direction == "INCOME") "+" else "−") + money(review.transaction.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO, review.transaction.currency), fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { vm.importBankReview(review.transaction.id) }, modifier = Modifier.weight(1f)) { Text("استيراد إلى ميزان") }
+                            OutlinedButton(onClick = { vm.ignoreBankReview(review.transaction.id) }, modifier = Modifier.weight(1f)) { Text("تجاهل") }
+                        }
+                    }
+                }
+            }
+        }
         item { Text("الحسابات المحفوظة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         if (vm.bankConnections.value.isEmpty()) {
             item { EmptyState("لا توجد حسابات مصرفية مرتبطة", "ستظهر الحسابات هنا بعد إتمام ربط البنك بموافقتك.") }

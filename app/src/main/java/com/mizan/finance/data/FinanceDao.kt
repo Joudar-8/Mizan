@@ -19,6 +19,8 @@ interface FinanceDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertBankImportedTransaction(item: BankImportedTransactionEntity): Long
     @Query("SELECT * FROM bank_imported_transactions WHERE id = :id LIMIT 1") suspend fun getBankImportedTransaction(id: Long): BankImportedTransactionEntity?
     @Query("SELECT COUNT(*) FROM bank_imported_transactions WHERE bankConnectionId = :connectionId") suspend fun countBankImportedTransactions(connectionId: Long): Int
+    @Query("SELECT bank_imported_transactions.*, bank_connections.institutionName FROM bank_imported_transactions INNER JOIN bank_connections ON bank_connections.id = bank_imported_transactions.bankConnectionId WHERE bank_imported_transactions.importStatus = 'PENDING' ORDER BY bank_imported_transactions.bookingDateMillis DESC")
+    fun observeAllPendingBankTransactions(): Flow<List<BankReviewItem>>
     @Query("SELECT * FROM bank_imported_transactions WHERE bankConnectionId = :connectionId AND importStatus = 'PENDING' ORDER BY bookingDateMillis DESC")
     fun observePendingBankTransactions(connectionId: Long): Flow<List<BankImportedTransactionEntity>>
     @Query("UPDATE bank_imported_transactions SET importStatus = :status, financeTransactionId = :financeTransactionId WHERE id = :id")

@@ -18,6 +18,7 @@ class FinanceRepository(private val dao: FinanceDao) {
         return dao.updateIncomeCategoryForMerchant(merchant.trim(), category.trim())
     }
     val bankConnections: Flow<List<BankConnectionEntity>> = dao.observeBankConnections()
+    val pendingBankReviews: Flow<List<BankReviewItem>> = dao.observeAllPendingBankTransactions()
 
     suspend fun addBankConnection(connection: BankConnectionEntity): Long {
         require(connection.providerId in setOf("fio", "revolut", "salt_edge")) { "مزود البنك غير مدعوم" }

@@ -1,5 +1,6 @@
 package com.mizan.finance.data
 
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -72,4 +73,10 @@ data class BankImportedTransactionEntity(
     val bookingDateMillis: Long,
     val importStatus: String = "PENDING",
     val financeTransactionId: Long? = null
+)
+
+
+data class BankReviewItem(
+    @Embedded val transaction: BankImportedTransactionEntity,
+    val institutionName: String
 )
