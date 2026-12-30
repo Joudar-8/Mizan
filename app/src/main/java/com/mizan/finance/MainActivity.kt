@@ -450,6 +450,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
         if (reportScope == "كل السنوات") {
             item { SummaryCard("الرصيد الكلي لكل السنوات", money(FinanceCalculations.balance(rows, vm.currency), vm.currency), "مجموع الدخل ناقص المصروفات لكل العمليات المسجلة بالعملة الرئيسية", MaterialTheme.colorScheme.primaryContainer) }
             item { Text("المقارنة السنوية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            item { AnnualComparisonChart(annualSummaries, vm.currency) }
             if (annualSummaries.isEmpty()) {
                 item { EmptyState("لا توجد بيانات سنوية", "أضف عملياتك لتظهر المقارنة بين السنوات.") }
             } else {
@@ -496,6 +497,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
         item { SummaryCard("مصروفات هذا الشهر", money(monthExpense, vm.currency), "", MaterialTheme.colorScheme.errorContainer) }
         item { SummaryCard("مقارنة المصروفات مع الشهر السابق", money(monthExpense - previousMonthExpense, vm.currency), "مصروفات الشهر السابق: ${money(previousMonthExpense, vm.currency)}", MaterialTheme.colorScheme.tertiaryContainer) }
         item { Text("المصروفات حسب التصنيف هذا الشهر", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        if (categoryGroups.isNotEmpty()) item { CategoryExpenseChart(categoryGroups, vm.currency) }
         if (categoryGroups.isEmpty()) {
             item { EmptyState("لا توجد بيانات كافية", "ستظهر تفاصيل التصنيفات بعد تسجيل المصروفات.") }
         } else {
@@ -514,6 +516,63 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
             onDismiss = { showDatePicker = false },
             onSelect = { selectedDateMillis = it; showDatePicker = false }
         )
+    }
+}
+
+@Composable
+private fun AnnualComparisonChart(items: List<Triple<Int, BigDecimal, BigDecimal>>, currency: String) {
+    val maximum = items.flatMap { listOf(it.second, it.third) }.maxOrNull() ?: BigDecimal.ZERO
+    Card(shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("الدخل مقابل المصروفات سنوياً", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (items.isEmpty() || maximum <= BigDecimal.ZERO) {
+                Text("لا توجد مبالغ كافية لعرض الرسم.", style = MaterialTheme.typography.bodySmall)
+            } else {
+                items.forEach { (year, income, expense) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(year.toString(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        ReportBar("الدخل", income, maximum, MaterialTheme.colorScheme.primary, currency)
+                        ReportBar("المصروفات", expense, maximum, MaterialTheme.colorScheme.error, currency)
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(Modifier.size(9.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.primary))
+                    Text("الدخل", style = MaterialTheme.typography.labelSmall)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(Modifier.size(9.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.error))
+                    Text("المصروفات", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryExpenseChart(items: List<Pair<String, BigDecimal>>, currency: String) {
+    val maximum = items.maxOfOrNull { it.second } ?: BigDecimal.ZERO
+    Card(shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("توزيع المصروفات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            items.forEach { (category, amount) ->
+                ReportBar(category, amount, maximum, MaterialTheme.colorScheme.tertiary, currency)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReportBar(label: String, value: BigDecimal, maximum: BigDecimal, color: androidx.compose.ui.graphics.Color, currency: String) {
+    val fraction = if (maximum <= BigDecimal.ZERO) 0f else
+        (value.toDouble() / maximum.toDouble()).toFloat().coerceIn(0f, 1f)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, modifier = Modifier.width(78.dp), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(color))
+        }
+        Text(money(value, currency), modifier = Modifier.widthIn(min = 70.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
     }
 }
 
