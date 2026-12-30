@@ -57,6 +57,11 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
             .onFailure { message = it.message ?: "تعذر الحفظ" }
     }
     fun delete(item: FinanceTransaction) = viewModelScope.launch { repo.delete(item); message = "تم حذف العملية" }
+    fun deleteTransactions(ids: Set<Long>) = viewModelScope.launch {
+        runCatching { repo.deleteTransactions(ids.toList()) }
+            .onSuccess { message = "تم حذف $it عملية" }
+            .onFailure { message = it.message ?: "تعذر حذف العمليات" }
+    }
     fun saveBudget(value: String) = viewModelScope.launch { runCatching { repo.setBudget(repo.monthKey(), value, currency); budget = value }.onFailure { message = it.message } }
     fun changeCurrency(code: String) = viewModelScope.launch { repo.setPrimaryCurrency(code); currency = code; budget = repo.budget(repo.monthKey(), code)?.amount ?: "" }
     fun reportBankImportError(error: String) { message = error }
@@ -131,21 +136,106 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
 
 @Composable private fun TransactionsScreen(vm: FinanceViewModel) {
     var filter by remember { mutableStateOf("الكل") }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf(setOf<Long>()) }
+    var pendingDeleteIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val rows = vm.transactions.value.filter { filter == "الكل" || (filter == "الدخل" && it.type == "INCOME") || (filter == "المصروفات" && it.type == "EXPENSE") }
+    val visibleIds = rows.map { it.id }.toSet()
+
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("سجل العمليات", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("الكل", "الدخل", "المصروفات").forEach { FilterChip(selected = filter == it, onClick = { filter = it }, label = { Text(it) }) } }
-        if (rows.isEmpty()) EmptyState("لا توجد نتائج", "أضف عملية أو غيّر عامل التصفية.") else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) { items(rows, key = { it.id }) { row -> TransactionRow(row, vm.currency, { vm.delete(row) }) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("الكل", "الدخل", "المصروفات").forEach { value ->
+                FilterChip(selected = filter == value, onClick = {
+                    filter = value
+                    selectedIds = emptySet()
+                    selectionMode = false
+                }, label = { Text(value) })
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!selectionMode) {
+                OutlinedButton(onClick = { selectionMode = true; selectedIds = emptySet() }) {
+                    Icon(Icons.Default.Checklist, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("تحديد عمليات")
+                }
+            } else {
+                Text("${selectedIds.size} محددة", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = { selectedIds = if (selectedIds.containsAll(visibleIds)) emptySet() else visibleIds }) {
+                    Text(if (visibleIds.isNotEmpty() && selectedIds.containsAll(visibleIds)) "إلغاء تحديد الكل" else "تحديد الكل")
+                }
+                Button(onClick = { pendingDeleteIds = selectedIds }, enabled = selectedIds.isNotEmpty(), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
+                    Icon(Icons.Default.Delete, null)
+                    Spacer(Modifier.width(4.dp))
+                    Text("حذف")
+                }
+                TextButton(onClick = { selectionMode = false; selectedIds = emptySet() }) { Text("إلغاء") }
+            }
+        }
+        if (rows.isEmpty()) {
+            EmptyState("لا توجد نتائج", "أضف عملية أو غيّر عامل التصفية.")
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(rows, key = { it.id }) { row ->
+                    TransactionRow(
+                        item = row,
+                        currency = vm.currency,
+                        onDelete = { pendingDeleteIds = setOf(row.id) },
+                        showDelete = !selectionMode,
+                        selected = row.id in selectedIds,
+                        selectionMode = selectionMode,
+                        onSelectedChange = { checked -> selectedIds = if (checked) selectedIds + row.id else selectedIds - row.id }
+                    )
+                }
+            }
+        }
+    }
+
+    if (pendingDeleteIds.isNotEmpty()) {
+        val count = pendingDeleteIds.size
+        AlertDialog(
+            onDismissRequest = { pendingDeleteIds = emptySet() },
+            title = { Text(if (count == 1) "تأكيد حذف العملية" else "تأكيد حذف العمليات") },
+            text = { Text(if (count == 1) "هل تريد حذف هذه العملية نهائياً؟" else "هل تريد حذف $count عملية محددة نهائياً؟ لا يمكن التراجع عن هذا الإجراء.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.deleteTransactions(pendingDeleteIds)
+                    pendingDeleteIds = emptySet()
+                    selectedIds = emptySet()
+                    selectionMode = false
+                }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { pendingDeleteIds = emptySet() }) { Text("إلغاء") } }
+        )
     }
 }
 
-@Composable private fun TransactionRow(item: FinanceTransaction, currency: String, onDelete: () -> Unit, showDelete: Boolean = true) {
-    Card(shape = RoundedCornerShape(14.dp)) { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(if (item.type == "INCOME") Icons.Default.TrendingUp else Icons.Default.TrendingDown, null, tint = if(item.type == "INCOME") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-        Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { Text(item.description.ifBlank { item.category }, fontWeight = FontWeight.SemiBold); Text("${item.category} • ${java.text.SimpleDateFormat("yyyy/MM/dd", Locale("ar")).format(Date(item.dateMillis))}", style = MaterialTheme.typography.bodySmall) }
-        Text((if(item.type == "INCOME") "+" else "−") + money(item.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO, item.currency), fontWeight = FontWeight.Bold)
-        if (showDelete) IconButton(onClick = onDelete) { Icon(Icons.Default.DeleteOutline, "حذف") }
-    } }
+@Composable private fun TransactionRow(
+    item: FinanceTransaction,
+    currency: String,
+    onDelete: () -> Unit,
+    showDelete: Boolean = true,
+    selected: Boolean = false,
+    selectionMode: Boolean = false,
+    onSelectedChange: (Boolean) -> Unit = {}
+) {
+    Card(shape = RoundedCornerShape(14.dp)) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (selectionMode) {
+                Checkbox(checked = selected, onCheckedChange = onSelectedChange)
+            } else {
+                Icon(if (item.type == "INCOME") Icons.Default.TrendingUp else Icons.Default.TrendingDown, null, tint = if(item.type == "INCOME") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(item.description.ifBlank { item.category }, fontWeight = FontWeight.SemiBold)
+                Text("${item.category} • ${java.text.SimpleDateFormat("yyyy/MM/dd", Locale("ar")).format(Date(item.dateMillis))}", style = MaterialTheme.typography.bodySmall)
+            }
+            Text((if(item.type == "INCOME") "+" else "−") + money(item.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO, item.currency), fontWeight = FontWeight.Bold)
+            if (showDelete) IconButton(onClick = onDelete) { Icon(Icons.Default.DeleteOutline, "حذف") }
+        }
+    }
 }
 
 @Composable private fun BudgetScreen(vm: FinanceViewModel) {
