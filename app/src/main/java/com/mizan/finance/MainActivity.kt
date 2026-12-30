@@ -328,6 +328,13 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
     }
 }
 
+@Composable private fun ScreenHeading(title: String, subtitle: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 @Composable private fun SummaryCard(title: String, value: String, subtitle: String, color: Color, modifier: Modifier = Modifier) {
     Card(modifier, colors = CardDefaults.cardColors(containerColor = color), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -590,7 +597,7 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
     val rawRatio = if (budget > BigDecimal.ZERO) expense.divide(budget, 6, java.math.RoundingMode.HALF_UP).toFloat().coerceAtLeast(0f) else 0f
     val ratio = rawRatio.coerceIn(0f, 1f)
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("الميزانية الشهرية", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        ScreenHeading("الميزانية", "تابع حدود إنفاقك والمبلغ المتبقي خلال الشهر.")
         SummaryCard("الميزانية المحددة", if (budget > BigDecimal.ZERO) money(budget, vm.currency) else "لم تحدد ميزانية", "", MaterialTheme.colorScheme.primaryContainer)
         SummaryCard("المصروف هذا الشهر", money(expense, vm.currency), "", MaterialTheme.colorScheme.errorContainer)
         SummaryCard("المتبقي", money(budget - expense, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer)
@@ -846,11 +853,7 @@ private fun decodeBankCsv(bytes: ByteArray): String {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("الحسابات المصرفية", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(
-                "إدارة الاتصالات المصرفية واستيراد كشوف الحسابات إلى ميزان.",
-                style = MaterialTheme.typography.bodyMedium
-            )
+            ScreenHeading("البنوك والحسابات", "إدارة الربط المصرفي ومراجعة العمليات قبل إضافتها إلى ميزان.")
         }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
@@ -863,15 +866,15 @@ private fun decodeBankCsv(bytes: ByteArray): String {
         }
         item { Text("البنوك ذات الأولوية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         item {
-            BankProviderCard("Fio banka", "يمكنك حالياً استيراد ملف CSV الذي تصدّره من Fio. الاتصال التلقائي عبر API يحتاج إعداداً آمناً منفصلاً.", "استيراد CSV متاح")
+            BankProviderCard("Fio banka", "الخطة المعتمدة: ربط مباشر عبر API Banking باستخدام Token، مع استيراد CSV كخيار احتياطي. المتاح حالياً هو استيراد CSV فقط.", "الربط المباشر قيد التطوير")
             Button(onClick = { fioCsvPicker.launch(arrayOf("text/*", "text/csv", "application/vnd.ms-excel")) }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.UploadFile, null)
                 Spacer(Modifier.width(8.dp))
                 Text("اختيار كشف حساب Fio بصيغة CSV")
             }
         }
-        item { BankProviderCard("Revolut", "يتطلب موافقة Open Banking وتكاملاً خلفياً آمناً.", "بانتظار إعداد مزود Open Banking") }
-        item { BankProviderCard("البنوك الأوروبية الأخرى", "سيتم دعمها عبر مزود تجميع مصرفي بعد التحقق من التغطية.", "لم يتم اختيار المزود النهائي") }
+        item { BankProviderCard("Revolut", "الخطة المعتمدة: استيراد كشوف CSV فقط. لن نطلب Token أو بيانات دخول Revolut.", "استيراد CSV قيد التطوير") }
+        item { BankProviderCard("البنوك الأوروبية الأخرى", "يمكن دراسة إضافتها لاحقاً عبر مزود Open Banking مرخّص بعد التحقق من التغطية والتكلفة.", "مرحلة مستقبلية") }
         item { Text("عمليات بانتظار المراجعة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         if (pendingBankReviews.isEmpty()) {
             item { EmptyState("لا توجد عمليات معلّقة", "ستظهر هنا العمليات بعد استيرادها من مزود مصرفي. لا يوجد اتصال مباشر مفعّل حالياً.") }
