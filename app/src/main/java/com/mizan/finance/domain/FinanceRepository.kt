@@ -9,6 +9,8 @@ import java.time.format.DateTimeFormatter
 
 class FinanceRepository(private val dao: FinanceDao) {
     val transactions: Flow<List<FinanceTransaction>> = dao.observeTransactions()
+    suspend fun backupSnapshot(): FinanceBackupSnapshot = dao.createBackupSnapshot()
+    suspend fun restoreBackup(snapshot: FinanceBackupSnapshot) { dao.restoreBackupSnapshot(snapshot) }
     suspend fun add(item: FinanceTransaction) { require(item.amount.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } == true) { "أدخل مبلغاً صحيحاً أكبر من صفر" }; dao.insertTransaction(item) }
     suspend fun update(item: FinanceTransaction) { require(item.amount.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } == true); dao.updateTransaction(item) }
     suspend fun delete(item: FinanceTransaction) = dao.deleteTransaction(item)

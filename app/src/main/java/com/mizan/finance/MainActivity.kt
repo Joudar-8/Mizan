@@ -78,6 +78,25 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     fun importBankReview(id: Long) = viewModelScope.launch { runCatching { repo.importStagedBankTransaction(id) }.onSuccess { message = if (it) "تم استيراد العملية إلى سجل ميزان" else "هذه العملية لم تعد معلّقة أو سبق استيرادها" }.onFailure { message = it.message ?: "تعذر استيراد العملية" } }
     fun ignoreBankReview(id: Long) = viewModelScope.launch { runCatching { repo.ignoreStagedBankTransaction(id) }.onSuccess { message = "تم تجاهل العملية المصرفية" }.onFailure { message = it.message ?: "تعذر تجاهل العملية" } }
     fun dismissMessage() { message = null }
+    fun createBackup(onReady: (String) -> Unit) = viewModelScope.launch {
+        runCatching { FinanceBackupCodec.encode(repo.backupSnapshot()) }
+            .onSuccess(onReady)
+            .onFailure { message = it.message ?: "تعذر إنشاء النسخة الاحتياطية" }
+    }
+    fun inspectBackup(json: String, onValid: (FinanceBackupSnapshot) -> Unit) = viewModelScope.launch {
+        runCatching { FinanceBackupCodec.decode(json) }
+            .onSuccess(onValid)
+            .onFailure { message = it.message ?: "ملف النسخة الاحتياطية غير صالح" }
+    }
+    fun restoreBackup(snapshot: FinanceBackupSnapshot) = viewModelScope.launch {
+        runCatching { repo.restoreBackup(snapshot) }
+            .onSuccess {
+                currency = repo.primaryCurrency()
+                budget = repo.budget(repo.monthKey(), currency)?.amount ?: ""
+                message = "تمت استعادة النسخة الاحتياطية بنجاح"
+            }
+            .onFailure { message = it.message ?: "تعذرت استعادة النسخة الاحتياطية" }
+    }
     fun totals(period: String): Pair<BigDecimal, BigDecimal> {
         val bounds = FinanceCalculations.periodBounds(period)
         val income = FinanceCalculations.sum(transactions.value, "INCOME", currency, bounds.first, bounds.second)
@@ -458,6 +477,27 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
 }
 
 @Composable private fun SettingsScreen(vm: FinanceViewModel, dark: Boolean, onDark: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    var pendingRestore by remember { mutableStateOf<FinanceBackupSnapshot?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) vm.createBackup { json ->
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(json) }
+                    ?: throw IllegalStateException("تعذر إنشاء ملف النسخة الاحتياطية")
+            }.onSuccess { vm.reportBankImportError("تم حفظ النسخة الاحتياطية بنجاح") }
+             .onFailure { vm.reportBankImportError(it.message ?: "تعذر حفظ النسخة الاحتياطية") }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: throw IllegalStateException("تعذر قراءة الملف المحدد")
+            }.onSuccess { json -> vm.inspectBackup(json) { pendingRestore = it } }
+             .onFailure { vm.reportBankImportError(it.message ?: "تعذر قراءة ملف النسخة الاحتياطية") }
+        }
+    }
+
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("الإعدادات", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("العملة الرئيسية", style = MaterialTheme.typography.titleMedium)
@@ -465,7 +505,38 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
         Box { OutlinedButton(onClick = { expanded = true }) { Text("${vm.currency}  •  تغيير العملة") }; DropdownMenu(expanded, { expanded = false }) { listOf("EUR", "USD", "IQD", "GBP", "CZK", "HUF", "PLN", "SAR", "AED").forEach { DropdownMenuItem(text = { Text(it) }, onClick = { vm.changeCurrency(it); expanded = false }) } } }
         Text("ملاحظة: لا يتم تحويل العمليات المسجلة تلقائياً عند تغيير العملة. تبقى كل عملية محفوظة بعملتها الأصلية.", style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically) { Text("الوضع الداكن", Modifier.weight(1f)); Switch(dark, onDark) }
+        Divider()
+        Text("النسخ الاحتياطي والاستعادة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("يحفظ الملف معاملاتك وميزانياتك وإعداداتك وبيانات استيراد البنوك. لا يحتوي على كلمات مرور أو رموز دخول مصرفية.", style = MaterialTheme.typography.bodySmall)
+        Button(onClick = { exportLauncher.launch("mizan-backup.json") }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Backup, null)
+            Spacer(Modifier.width(8.dp))
+            Text("إنشاء نسخة احتياطية")
+        }
+        OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Restore, null)
+            Spacer(Modifier.width(8.dp))
+            Text("اختيار ملف للاستعادة")
+        }
+        Text("تنبيه: الاستعادة تستبدل بيانات ميزان الحالية بالكامل. احتفظ بنسخة حديثة قبل المتابعة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         Text("Mizan 1.0.0 • البيانات محفوظة محلياً على هذا الجهاز", style = MaterialTheme.typography.bodySmall)
+    }
+    pendingRestore?.let { backup ->
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text("معاينة النسخة الاحتياطية") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("الملف صالح ويمكن استعادته.")
+                Text("المعاملات: ${backup.transactions.size}")
+                Text("الميزانيات: ${backup.budgets.size}")
+                Text("الإعدادات: ${backup.settings.size}")
+                Text("الحسابات المصرفية: ${backup.bankConnections.size}")
+                Text("عمليات الاستيراد المصرفي: ${backup.bankImportedTransactions.size}")
+                Text("سيتم استبدال جميع البيانات الحالية بهذه النسخة.", color = MaterialTheme.colorScheme.error)
+            } },
+            confirmButton = { TextButton(onClick = { vm.restoreBackup(backup); pendingRestore = null }) { Text("استعادة واستبدال البيانات") } },
+            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("إلغاء") } }
+        )
     }
 }
 
