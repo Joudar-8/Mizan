@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
 
 class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     val transactions = repo.transactions.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val bankConnections = repo.bankConnections.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     var currency by mutableStateOf("EUR"); private set
     var budget by mutableStateOf(""); private set
     var message by mutableStateOf<String?>(null); private set
@@ -77,7 +78,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
         CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) {
             Scaffold(topBar = { TopAppBar(title = { Text("ميزان", fontWeight = FontWeight.Bold) }, actions = { IconButton(onClick = { dark = !dark }) { Icon(Icons.Default.Brightness6, "المظهر") } }) },
-                bottomBar = { NavigationBar { listOf("الرئيسية", "العمليات", "الميزانية", "التقارير", "الإعدادات").forEachIndexed { i, label -> NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(listOf(Icons.Default.Home, Icons.Default.ReceiptLong, Icons.Default.AccountBalanceWallet, Icons.Default.BarChart, Icons.Default.Settings)[i], null) }, label = { Text(label) }) } } },
+                bottomBar = { NavigationBar { listOf("الرئيسية", "العمليات", "الميزانية", "التقارير", "البنوك", "الإعدادات").forEachIndexed { i, label -> NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(listOf(Icons.Default.Home, Icons.Default.ReceiptLong, Icons.Default.AccountBalanceWallet, Icons.Default.BarChart, Icons.Default.AccountBalance, Icons.Default.Settings)[i], null) }, label = { Text(label) }) } } },
                 floatingActionButton = { if (tab == 0 || tab == 1) FloatingActionButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, "إضافة") } }) { padding ->
                 Box(Modifier.padding(padding).fillMaxSize()) {
                     when(tab) {
@@ -85,6 +86,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
                         1 -> TransactionsScreen(vm)
                         2 -> BudgetScreen(vm)
                         3 -> ReportsScreen(vm)
+                        4 -> BankAccountsScreen(vm)
                         else -> SettingsScreen(vm, dark) { dark = it }
                     }
                 }
@@ -166,6 +168,63 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
         val groups = FinanceCalculations.expenseByCategory(vm.transactions.value, vm.currency, bounds.first, bounds.second)
         groups.forEach { (cat, amount) -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(cat); Text(money(amount, vm.currency), fontWeight = FontWeight.SemiBold) } }
         if (groups.isEmpty()) EmptyState("لا توجد بيانات كافية", "ستظهر تفاصيل التصنيفات بعد تسجيل المصروفات.")
+    }
+}
+
+
+@Composable private fun BankAccountsScreen(vm: FinanceViewModel) {
+    LazyColumn(
+        Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text("الحسابات المصرفية", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(
+                "إدارة الاتصالات المصرفية واستيراد كشوف الحسابات إلى ميزان.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("حالة التكامل المصرفي", fontWeight = FontWeight.Bold)
+                    Text("هذه النسخة تجهّز قاعدة البيانات ومسار الاستيراد، لكنها لا تنشئ اتصالاً مباشراً بالبنوك بعد.")
+                    Text("لن نطلب منك كلمة مرور البنك أو رقم PIN داخل التطبيق.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        item { Text("البنوك ذات الأولوية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        item { BankProviderCard("Fio banka", "واجهة Fio API مخصصة لكشوف الحسابات والمعاملات.", "الاتصال المباشر قيد التطوير") }
+        item { BankProviderCard("Revolut", "يتطلب موافقة Open Banking وتكاملاً خلفياً آمناً.", "بانتظار إعداد مزود Open Banking") }
+        item { BankProviderCard("البنوك الأوروبية الأخرى", "سيتم دعمها عبر مزود تجميع مصرفي بعد التحقق من التغطية.", "لم يتم اختيار المزود النهائي") }
+        item { Text("الحسابات المحفوظة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        if (vm.bankConnections.value.isEmpty()) {
+            item { EmptyState("لا توجد حسابات مصرفية مرتبطة", "ستظهر الحسابات هنا بعد إتمام ربط البنك بموافقتك.") }
+        } else {
+            items(vm.bankConnections.value, key = { it.id }) { account ->
+                Card {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(account.institutionName, fontWeight = FontWeight.Bold)
+                        Text(account.accountName)
+                        Text(listOf(account.accountReference, account.currency, account.connectionStatus).filter { it.isNotBlank() }.joinToString(" • "), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun BankProviderCard(name: String, description: String, status: String) {
+    Card(shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.AccountBalance, null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(8.dp))
+                Text(name, fontWeight = FontWeight.SemiBold)
+            }
+            Text(description, style = MaterialTheme.typography.bodySmall)
+            Text(status, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelMedium)
+        }
     }
 }
 
