@@ -56,7 +56,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     var message by mutableStateOf<String?>(null); private set
     var darkMode by mutableStateOf(false); private set
     init { viewModelScope.launch { currency = repo.primaryCurrency(); budget = repo.budget(repo.monthKey(), currency)?.amount ?: ""; darkMode = repo.darkMode() } }
-    fun setDarkMode(enabled: Boolean) { darkMode = enabled; viewModelScope.launch { repo.setDarkMode(enabled) } }
+    fun persistDarkMode(enabled: Boolean) { darkMode = enabled; viewModelScope.launch { repo.persistDarkMode(enabled) } }
     fun add(type: String, amount: String, category: String, description: String, notes: String, applyToMerchant: Boolean, dateMillis: Long) = viewModelScope.launch {
         runCatching {
             repo.add(FinanceTransaction(type = type, amount = amount.trim(), currency = currency, category = category, dateMillis = dateMillis, description = description.trim(), notes = notes))
@@ -135,7 +135,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     val dark = vm.darkMode
     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
         CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) {
-            Scaffold(topBar = { TopAppBar(title = { Text("ميزان", fontWeight = FontWeight.Bold) }, actions = { IconButton(onClick = { tab = 5 }) { Icon(Icons.Default.Settings, "الإعدادات") }; IconButton(onClick = { vm.setDarkMode(!dark) }) { Icon(Icons.Default.Brightness6, "المظهر") } }) },
+            Scaffold(topBar = { TopAppBar(title = { Text("ميزان", fontWeight = FontWeight.Bold) }, actions = { IconButton(onClick = { tab = 5 }) { Icon(Icons.Default.Settings, "الإعدادات") }; IconButton(onClick = { vm.persistDarkMode(!dark) }) { Icon(Icons.Default.Brightness6, "المظهر") } }) },
                 bottomBar = { NavigationBar { listOf("الرئيسية", "العمليات", "الميزانية", "التقارير", "البنوك").forEachIndexed { i, label -> NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(listOf(Icons.Default.Home, Icons.Default.ReceiptLong, Icons.Default.AccountBalanceWallet, Icons.Default.BarChart, Icons.Default.AccountBalance)[i], null) }, label = { Text(label) }) } } },
                 floatingActionButton = { if (tab == 0 || tab == 1) FloatingActionButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, "إضافة") } }) { padding ->
                 Box(Modifier.padding(padding).fillMaxSize()) {
@@ -145,7 +145,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
                         2 -> BudgetScreen(vm, transactions)
                         3 -> ReportsScreen(vm, transactions)
                         4 -> BankAccountsScreen(vm, bankConnections, pendingBankReviews)
-                        else -> SettingsScreen(vm, dark) { vm.setDarkMode(it) }
+                        else -> SettingsScreen(vm, dark) { vm.persistDarkMode(it) }
                     }
                 }
             }
