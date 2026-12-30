@@ -141,15 +141,36 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
 
 @Composable private fun TransactionsScreen(vm: FinanceViewModel) {
     var filter by remember { mutableStateOf("الكل") }
+    var searchQuery by remember { mutableStateOf("") }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<Long>()) }
     var pendingDeleteIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var editingTransaction by remember { mutableStateOf<FinanceTransaction?>(null) }
-    val rows = vm.transactions.value.filter { filter == "الكل" || (filter == "الدخل" && it.type == "INCOME") || (filter == "المصروفات" && it.type == "EXPENSE") }
+    val query = searchQuery.trim().lowercase(Locale.ROOT)
+    val rows = vm.transactions.value.filter { item ->
+        val matchesType = filter == "الكل" || (filter == "الدخل" && item.type == "INCOME") || (filter == "المصروفات" && item.type == "EXPENSE")
+        val searchableText = listOf(item.description, item.category, item.notes, item.currency, item.amount.toPlainString()).joinToString(" ").lowercase(Locale.ROOT)
+        matchesType && (query.isBlank() || searchableText.contains(query))
+    }
     val visibleIds = rows.map { it.id }.toSet()
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("سجل العمليات", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("ابحث بالوصف أو التصنيف أو المبلغ") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(Icons.Default.Clear, contentDescription = "مسح البحث")
+                    }
+                }
+            },
+            singleLine = true
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("الكل", "الدخل", "المصروفات").forEach { value ->
                 FilterChip(selected = filter == value, onClick = {
