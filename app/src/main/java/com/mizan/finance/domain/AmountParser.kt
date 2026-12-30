@@ -12,6 +12,15 @@ object AmountParser {
             .replace(" ", "")
             .replace("\u00A0", "")
             .replace("'", "")
+            .map { ch ->
+                when (ch) {
+                    in '\u0660'..'\u0669' -> ('0'.code + (ch.code - '\u0660'.code)).toChar()
+                    in '\u06F0'..'\u06F9' -> ('0'.code + (ch.code - '\u06F0'.code)).toChar()
+                    '\u066B' -> '.'
+                    '\u066C' -> '\u0000'
+                    else -> ch
+                }
+            }.filter { it != '\u0000' }.joinToString("")
         if (compact.isEmpty()) return null
 
         val normalized = when {
