@@ -12,6 +12,11 @@ class FinanceRepository(private val dao: FinanceDao) {
     suspend fun add(item: FinanceTransaction) { require(item.amount.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } == true) { "أدخل مبلغاً صحيحاً أكبر من صفر" }; dao.insertTransaction(item) }
     suspend fun update(item: FinanceTransaction) { require(item.amount.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } == true); dao.updateTransaction(item) }
     suspend fun delete(item: FinanceTransaction) = dao.deleteTransaction(item)
+    suspend fun updateIncomeCategoryForMerchant(merchant: String, category: String): Int {
+        require(merchant.isNotBlank()) { "اسم التاجر مطلوب" }
+        require(category.isNotBlank()) { "التصنيف مطلوب" }
+        return dao.updateIncomeCategoryForMerchant(merchant.trim(), category.trim())
+    }
     suspend fun setBudget(month: String, amount: String, currency: String) {
         require(amount.toBigDecimalOrNull()?.let { it >= BigDecimal.ZERO } == true) { "قيمة الميزانية غير صحيحة" }
         dao.putBudget(MonthlyBudget(month, amount, currency))
