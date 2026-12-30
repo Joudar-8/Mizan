@@ -1,34 +1,52 @@
 # Mizan (ميزان) — Android
 
-Arabic-first personal finance tracker built with Kotlin, Jetpack Compose, Material 3, Room, and MVVM-style architecture.
+Arabic-first, offline-first personal finance application built with Kotlin, Jetpack Compose, Material 3, Room, and a ViewModel/repository architecture.
 
 ## Project structure
 - `app/`: Android application module and Kotlin sources.
-- `gradle/wrapper/gradle-wrapper.properties`: Gradle distribution configuration.
-- Root Gradle files: plugin versions and project settings.
+- `app/src/main/java/com/mizan/finance/data`: Room entities, DAO, database and migrations.
+- `app/src/main/java/com/mizan/finance/domain`: finance calculations, repository and Fio CSV parser.
+- `app/src/test`: JVM unit tests.
+- `app/src/androidTest`: Room database, migration and Android instrumentation tests.
+- `.github/workflows/android.yml`: automated build and test workflow.
 
-## Build
-Requirements: Android Studio, Android SDK Platform 35, JDK 17, and Gradle 8.9.
-The GitHub Actions workflow provisions Gradle 8.9 and Android SDK automatically.
+## Build requirements
+- Windows, macOS or Linux with Android Studio.
+- JDK 17, Android SDK Platform 35 and Gradle 8.9.
+- Minimum Android SDK: 26.
 
-Run `gradle assembleDebug` from the project root when Gradle 8.9 is installed. The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+The GitHub Actions workflow provisions JDK, Android SDK and Gradle automatically. It runs JVM unit tests, builds the debug APK, and runs instrumented tests on an Android emulator. A green workflow is required before an artifact is treated as verified.
 
-**Wrapper note:** the Gradle wrapper properties are present, but the wrapper JAR and launch scripts are not included yet. Generate a complete wrapper locally with `gradle wrapper --gradle-version 8.9` if you have Gradle installed.
+Run `gradle testDebugUnitTest assembleDebug` from the project root when Gradle 8.9 is installed. The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Implemented starter features
-- Arabic RTL UI and light/dark appearance toggle.
-- Local Room storage for transactions, monthly budgets, and settings.
-- Add income and expense entries; list and delete entries.
-- Daily, weekly, and monthly dashboard totals (transactions in currencies other than the selected currency are excluded, not converted).
-- Monthly budget entry, progress indicator, and 80%/100% warnings.
+**Wrapper note:** Gradle wrapper properties are present, but the wrapper JAR and launch scripts are not included yet. Generate a complete wrapper locally with `gradle wrapper --gradle-version 8.9` if Gradle is installed.
+
+## Implemented features
+- Arabic RTL interface and light/dark appearance toggle.
+- Local Room storage for transactions, monthly budgets, settings and bank-import staging.
+- Add income and expense entries.
+- Individual and multi-select transaction deletion, with confirmation.
+- Optional bulk income-category update for previous income entries matching the same merchant/source description.
+- Daily, ISO-weekly and monthly dashboard totals.
+- Monthly budget entry, progress indicator and 80%/100% warnings.
 - Expense totals grouped by category.
-- Primary currency selector (EUR, USD, IQD, GBP, CZK, HUF, PLN, SAR, AED).
-- Offline-first operation; no sign-in or network permission.
+- Primary currency selector: EUR, USD, IQD, GBP, CZK, HUF, PLN, SAR and AED.
+- Fio CSV statement import with duplicate detection and a review-before-import flow.
+- Bank import staging prevents a bank row from being committed into the ledger more than once.
+- Offline-first operation; no sign-in and no bank passwords or PINs are requested.
 
-## Not yet implemented
-This is a starter version, not the full feature set originally requested. Missing features include editing transactions, custom transaction dates, date/category filters, working currency-rate management and historical conversion, budget conversion, charts and month-to-month comparisons, JSON/CSV backup and restore, Automated unit tests are being added to CI.
+## Banking status and security
+- Fio: manual CSV statement import is available. A live Fio API connection is not implemented.
+- Revolut: live Open Banking connection is not implemented.
+- Other European banks: an aggregator has not yet been selected or connected.
+- No payment initiation is implemented.
+- Bank credentials, API tokens and provider secrets must never be embedded in the Android APK or stored in plaintext in the local database. A live Open Banking release requires a secure backend and confirmation of the appropriate regulated provider/TPP arrangement.
 
-Changing the primary currency does not convert historical transactions; each transaction remains stored in its original currency. Dashboard, balance, and budget calculations include only transactions in the selected currency until proper exchange-rate conversion is implemented. Android cloud backup is disabled by default to avoid silently backing up private financial records.
+## Known limitations — work still required
+- Editing transactions, custom transaction dates and advanced date/category filters.
+- Currency conversion, exchange-rate management and historical-rate snapshots. Changing the primary currency does not convert historical transactions; totals only include records already denominated in the selected currency.
+- Budget conversion, charts, month-to-month comparisons and richer reports.
+- JSON/CSV backup and restore.
+- More UI and device-level testing, including accessibility and small-screen layout checks.
 
-## Verification
-The source has been reorganized into a conventional Android project structure and a CI build workflow has been added. An actual Android build has not yet been executed in this environment. Check the GitHub Actions workflow result before treating the APK as build-verified.
+Mizan is under active development. Do not treat the current debug build as a finished financial product. Review the latest GitHub Actions run and the known limitations above before installing or relying on a build.
