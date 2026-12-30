@@ -357,6 +357,8 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     var notes by remember(item.id) { mutableStateOf(item.notes) }
     var selectedDate by remember(item.id) { mutableLongStateOf(item.dateMillis) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var categoryMenuExpanded by remember { mutableStateOf(false) }
+    val categoryOptions = (defaultCategories(item.type) + item.category).distinct().sorted()
     var error by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -371,27 +373,27 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
                 }
                 OutlinedTextField(amount, { amount = it; error = null }, label = { Text("المبلغ") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                 Box {
-            OutlinedTextField(
-                value = category,
-                onValueChange = { category = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("التصنيف") },
-                singleLine = true,
-                trailingIcon = {
-                    IconButton(onClick = { categoryMenuExpanded = true }) {
-                        Icon(Icons.Default.ArrowDropDown, contentDescription = "عرض التصنيفات")
+                    OutlinedTextField(
+                        value = category,
+                        onValueChange = { category = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("التصنيف") },
+                        singleLine = true,
+                        trailingIcon = {
+                            IconButton(onClick = { categoryMenuExpanded = true }) {
+                                Icon(Icons.Default.ArrowDropDown, contentDescription = "عرض التصنيفات")
+                            }
+                        }
+                    )
+                    DropdownMenu(expanded = categoryMenuExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
+                        categoryOptions.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option) },
+                                onClick = { category = option; categoryMenuExpanded = false }
+                            )
+                        }
                     }
                 }
-            )
-            DropdownMenu(expanded = categoryMenuExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
-                categoryOptions.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(option) },
-                        onClick = { category = option; categoryMenuExpanded = false }
-                    )
-                }
-            }
-        }
                 OutlinedTextField(description, { description = it }, label = { Text("الوصف") }, singleLine = true)
                 OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات") })
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
