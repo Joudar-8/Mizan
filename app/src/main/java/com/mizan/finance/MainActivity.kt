@@ -402,17 +402,46 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
 }
 
 @Composable private fun ReportsScreen(vm: FinanceViewModel) {
-    val (i, e) = vm.totals("الشهر")
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("التقارير", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        SummaryCard("الدخل الشهري", money(i, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer)
-        SummaryCard("المصروفات الشهرية", money(e, vm.currency), "", MaterialTheme.colorScheme.errorContainer)
-        SummaryCard("الادخار / الصافي", money(i - e, vm.currency), "الدخل ناقص المصروفات", MaterialTheme.colorScheme.primaryContainer)
-        Text("المصروفات حسب التصنيف", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        val bounds = FinanceCalculations.periodBounds("الشهر")
-        val groups = FinanceCalculations.expenseByCategory(vm.transactions.value, vm.currency, bounds.first, bounds.second)
-        groups.forEach { (cat, amount) -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(cat); Text(money(amount, vm.currency), fontWeight = FontWeight.SemiBold) } }
-        if (groups.isEmpty()) EmptyState("لا توجد بيانات كافية", "ستظهر تفاصيل التصنيفات بعد تسجيل المصروفات.")
+    val currentBounds = FinanceCalculations.monthBounds()
+    val previousBounds = FinanceCalculations.monthBounds(-1)
+    val rows = vm.transactions.value
+    val currentIncome = FinanceCalculations.sum(rows, "INCOME", vm.currency, currentBounds.first, currentBounds.second)
+    val currentExpense = FinanceCalculations.sum(rows, "EXPENSE", vm.currency, currentBounds.first, currentBounds.second)
+    val previousIncome = FinanceCalculations.sum(rows, "INCOME", vm.currency, previousBounds.first, previousBounds.second)
+    val previousExpense = FinanceCalculations.sum(rows, "EXPENSE", vm.currency, previousBounds.first, previousBounds.second)
+    val expenseDifference = currentExpense - previousExpense
+    val monthLabel = java.time.YearMonth.now().minusMonths(1).let { "${it.month.getDisplayName(java.time.format.TextStyle.FULL, Locale("ar"))} ${it.year}" }
+    val groups = FinanceCalculations.expenseByCategory(rows, vm.currency, currentBounds.first, currentBounds.second)
+        .toList().sortedByDescending { it.second }
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text("التقارير", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
+        item { SummaryCard("دخل هذا الشهر", money(currentIncome, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer) }
+        item { SummaryCard("مصروفات هذا الشهر", money(currentExpense, vm.currency), "", MaterialTheme.colorScheme.errorContainer) }
+        item { SummaryCard("الصافي هذا الشهر", money(currentIncome - currentExpense, vm.currency), "الدخل ناقص المصروفات", MaterialTheme.colorScheme.primaryContainer) }
+        item { Text("مقارنة مع الشهر السابق", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        item { Text("الشهر السابق: $monthLabel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { SummaryCard("دخل الشهر السابق", money(previousIncome, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer) }
+        item { SummaryCard("مصروفات الشهر السابق", money(previousExpense, vm.currency), "", MaterialTheme.colorScheme.errorContainer) }
+        item {
+            val comparison = when {
+                expenseDifference > BigDecimal.ZERO -> "زادت المصروفات بمقدار ${money(expenseDifference, vm.currency)}"
+                expenseDifference < BigDecimal.ZERO -> "انخفضت المصروفات بمقدار ${money(expenseDifference.abs(), vm.currency)}"
+                else -> "المصروفات مساوية للشهر السابق"
+            }
+            SummaryCard("تغير المصروفات", money(expenseDifference, vm.currency), comparison, MaterialTheme.colorScheme.tertiaryContainer)
+        }
+        item { Text("المصروفات حسب التصنيف هذا الشهر", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        if (groups.isEmpty()) {
+            item { EmptyState("لا توجد بيانات كافية", "ستظهر تفاصيل التصنيفات بعد تسجيل المصروفات.") }
+        } else {
+            items(groups) { (category, amount) ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(category)
+                    Text(money(amount, vm.currency), fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        item { Text("المقارنة تعرض العمليات المسجلة بالعملة الرئيسية الحالية فقط، ولا تحوّل العملات الأخرى تلقائياً.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
