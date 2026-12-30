@@ -35,23 +35,8 @@ class FinanceRepository(private val dao: FinanceDao) {
         return dao.insertBankImportedTransaction(item) != -1L
     }
 
-    suspend fun importStagedBankTransaction(stagedId: Long): Boolean {
-        val staged = dao.getBankImportedTransaction(stagedId) ?: return false
-        if (staged.importStatus != "PENDING") return false
-        val financeId = dao.insertTransaction(
-            FinanceTransaction(
-                type = staged.direction,
-                amount = staged.amount,
-                currency = staged.currency,
-                category = "غير مصنف",
-                dateMillis = staged.bookingDateMillis,
-                description = staged.description,
-                notes = "مستوردة من اتصال مصرفي"
-            )
-        )
-        dao.updateBankImportStatus(staged.id, "IMPORTED", financeId)
-        return true
-    }
+    suspend fun importStagedBankTransaction(stagedId: Long): Boolean =
+        dao.commitStagedBankTransaction(stagedId) != null
 
     suspend fun ignoreStagedBankTransaction(stagedId: Long) {
         dao.updateBankImportStatus(stagedId, "IGNORED", null)
