@@ -28,6 +28,12 @@ object FinanceCalculations {
             .filter { it.type == type && it.currency == currency && it.dateMillis >= startInclusive && it.dateMillis < endExclusive }
             .fold(BigDecimal.ZERO) { total, item -> total + (item.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO) }
 
+    fun expenseByCategory(rows: List<FinanceTransaction>, currency: String, startInclusive: Long, endExclusive: Long): Map<String, BigDecimal> =
+        rows.asSequence()
+            .filter { it.type == "EXPENSE" && it.currency == currency && it.dateMillis >= startInclusive && it.dateMillis < endExclusive }
+            .groupBy { it.category }
+            .mapValues { (_, items) -> items.fold(BigDecimal.ZERO) { total, item -> total + (item.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO) } }
+
     fun balance(rows: List<FinanceTransaction>, currency: String): BigDecimal =
         rows.asSequence()
             .filter { it.currency == currency }
