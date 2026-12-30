@@ -50,7 +50,7 @@ object FioCsvParser {
             val amountText = cells.getOrNull(amountIndex)?.trim().orEmpty()
             if (dateText.isBlank() || amountText.isBlank()) return@mapNotNull null
             val signedAmount = parseAmount(amountText)
-            if (signedAmount.compareTo(BigDecimal.ZERO) == 0) return@mapIndexedNotNull null
+            if (signedAmount.compareTo(BigDecimal.ZERO) == 0) return@mapNotNull null
             val date = parseDate(dateText)
             val currency = cells.getOrNull(currencyIndex)?.trim()?.uppercase(Locale.ROOT)
                 ?.takeIf { it.matches(Regex("[A-Z]{3}")) } ?: defaultCurrency
