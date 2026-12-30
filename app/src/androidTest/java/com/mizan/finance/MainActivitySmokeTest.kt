@@ -2,6 +2,7 @@ package com.mizan.finance
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import org.junit.Rule
@@ -18,9 +19,9 @@ class MainActivitySmokeTest {
         composeRule.onNodeWithText("سجل العمليات").assertIsDisplayed()
         composeRule.onNodeWithText("الميزانية").performClick()
         composeRule.onNodeWithText("الميزانية الشهرية").assertIsDisplayed()
-        composeRule.onNodeWithText("التقارير").performClick()
+        composeRule.onAllNodesWithText("التقارير")[1].performClick()
         composeRule.onNodeWithText("التقارير").assertIsDisplayed()
-        composeRule.onNodeWithText("الإعدادات").performClick()
+        composeRule.onAllNodesWithText("الإعدادات")[1].performClick()
         composeRule.onNodeWithText("الإعدادات").assertIsDisplayed()
     }
 }
