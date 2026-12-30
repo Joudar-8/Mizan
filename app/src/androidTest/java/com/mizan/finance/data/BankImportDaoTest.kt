@@ -65,6 +65,45 @@ class BankImportDaoTest {
     }
 
     @Test
+    fun bulkDeleteRemovesOnlySelectedTransactions() = kotlinx.coroutines.runBlocking {
+        val firstIncomeId = dao.insertTransaction(
+            FinanceTransaction(
+                type = "INCOME",
+                amount = "100.00",
+                currency = "EUR",
+                category = "Salary",
+                dateMillis = 1_735_689_600_000,
+                description = "Employer"
+            )
+        )
+        val expenseId = dao.insertTransaction(
+            FinanceTransaction(
+                type = "EXPENSE",
+                amount = "15.00",
+                currency = "EUR",
+                category = "Food",
+                dateMillis = 1_735_689_600_001,
+                description = "Lunch"
+            )
+        )
+        val secondIncomeId = dao.insertTransaction(
+            FinanceTransaction(
+                type = "INCOME",
+                amount = "20.00",
+                currency = "EUR",
+                category = "Other",
+                dateMillis = 1_735_689_600_002,
+                description = "Refund"
+            )
+        )
+
+        assertEquals(2, dao.deleteTransactions(listOf(firstIncomeId, secondIncomeId, firstIncomeId)))
+        assertNull(dao.getTransaction(firstIncomeId))
+        assertNull(dao.getTransaction(secondIncomeId))
+        assertNotNull(dao.getTransaction(expenseId))
+    }
+
+    @Test
     fun stagedTransactionCanBeCommittedOnlyOnce() = kotlinx.coroutines.runBlocking {
         val connectionId = dao.insertBankConnection(
             BankConnectionEntity(
