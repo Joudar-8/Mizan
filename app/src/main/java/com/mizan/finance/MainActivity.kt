@@ -182,7 +182,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
 }
 
 @Composable private fun AddTransactionDialog(onDismiss: () -> Unit, onSave: (String, String, String, String, String, Boolean) -> Unit) {
-    var type by remember { mutableStateOf("EXPENSE") }; var amount by remember { mutableStateOf("") }; var category by remember { mutableStateOf("طعام") }; var desc by remember { mutableStateOf("") }; var notes by remember { mutableStateOf("") }; var applyToMerchant by remember { mutableStateOf(false) }; var error by remember { mutableStateOf<String?>(null) }
+    var type by remember { mutableStateOf("EXPENSE") }; var amount by remember { mutableStateOf("") }; var category by remember { mutableStateOf("طعام") }; var desc by remember { mutableStateOf("") }; var notes by remember { mutableStateOf("") }; var applyToMerchant by remember { mutableStateOf(false) }; var showBulkConfirm by remember { mutableStateOf(false) }; var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("إضافة عملية") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row { FilterChip(type == "EXPENSE", { type = "EXPENSE" }, label = { Text("مصروف") }); Spacer(Modifier.width(8.dp)); FilterChip(type == "INCOME", { type = "INCOME" }, label = { Text("دخل") }) }
         OutlinedTextField(amount, { amount = it }, label = { Text("المبلغ") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
@@ -196,7 +196,8 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
         }
         OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات") })
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    } }, confirmButton = { TextButton(onClick = { if (amount.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } != true) error = "أدخل مبلغاً صحيحاً" else onSave(type, amount, category.ifBlank { "أخرى" }, desc, notes, applyToMerchant) }) { Text("حفظ") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
+    } }, confirmButton = { TextButton(onClick = { if (amount.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } != true) error = "أدخل مبلغاً صحيحاً" else if (type == "INCOME" && applyToMerchant && desc.isNotBlank()) showBulkConfirm = true else onSave(type, amount, category.ifBlank { "أخرى" }, desc, notes, false) }) { Text("حفظ") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
+    if (showBulkConfirm) AlertDialog(onDismissRequest = { showBulkConfirm = false }, title = { Text("تأكيد تحديث التصنيفات") }, text = { Text("سيتم تغيير تصنيف جميع عمليات الدخل السابقة والحالية المسجلة باسم هذا التاجر إلى «${category.ifBlank { "أخرى" }}». هل تريد المتابعة؟") }, confirmButton = { TextButton(onClick = { showBulkConfirm = false; onSave(type, amount, category.ifBlank { "أخرى" }, desc, notes, true) }) { Text("تأكيد وتحديث الكل") } }, dismissButton = { TextButton(onClick = { showBulkConfirm = false }) { Text("العودة") } })
 }
 
 @Composable private fun BudgetDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) { var value by remember { mutableStateOf(current) }; AlertDialog(onDismissRequest = onDismiss, title = { Text("الميزانية") }, text = { OutlinedTextField(value, { value = it }, label = { Text("المبلغ") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)) }, confirmButton = { TextButton(onClick = { onSave(value) }) { Text("حفظ") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }) }
