@@ -1,0 +1,194 @@
+package com.mizan.finance
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewModelScope
+import com.mizan.finance.data.*
+import com.mizan.finance.domain.FinanceRepository
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.math.BigDecimal
+import java.text.NumberFormat
+import java.time.*
+import java.time.temporal.WeekFields
+import java.util.*
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { MizanApp() } }
+}
+
+class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
+    val transactions = repo.transactions.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    var currency by mutableStateOf("EUR"); private set
+    var budget by mutableStateOf(""); private set
+    var message by mutableStateOf<String?>(null); private set
+    init { viewModelScope.launch { currency = repo.primaryCurrency(); budget = repo.budget(repo.monthKey(), currency)?.amount ?: "" } }
+    fun add(type: String, amount: String, category: String, description: String, notes: String) = viewModelScope.launch {
+        runCatching { repo.add(FinanceTransaction(type = type, amount = amount.trim(), currency = currency, category = category, dateMillis = System.currentTimeMillis(), description = description, notes = notes)) }
+            .onSuccess { message = "تمت إضافة العملية" }.onFailure { message = it.message ?: "تعذر الحفظ" }
+    }
+    fun delete(item: FinanceTransaction) = viewModelScope.launch { repo.delete(item); message = "تم حذف العملية" }
+    fun saveBudget(value: String) = viewModelScope.launch { runCatching { repo.setBudget(repo.monthKey(), value, currency); budget = value }.onFailure { message = it.message } }
+    fun changeCurrency(code: String) = viewModelScope.launch { repo.setPrimaryCurrency(code); currency = code; budget = repo.budget(repo.monthKey(), code)?.amount ?: "" }
+    fun dismissMessage() { message = null }
+    fun totals(period: String): Pair<BigDecimal, BigDecimal> {
+        val now = LocalDate.now(); val start = when(period) { "اليوم" -> now; "الأسبوع" -> now.with(WeekFields.of(Locale("ar")).dayOfWeek(), 1); else -> now.withDayOfMonth(1) }
+        val rows = transactions.value.filter { Instant.ofEpochMilli(it.dateMillis).atZone(ZoneId.systemDefault()).toLocalDate() >= start }
+        val income = rows.filter { it.type == "INCOME" }.fold(BigDecimal.ZERO) { a, t -> a + (t.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO) }
+        val expense = rows.filter { it.type == "EXPENSE" }.fold(BigDecimal.ZERO) { a, t -> a + (t.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO) }
+        return income to expense
+    }
+    fun balance(): BigDecimal = transactions.value.fold(BigDecimal.ZERO) { a, t -> val v = t.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO; if (t.type == "INCOME") a + v else a - v }
+    companion object { fun factory(repo: FinanceRepository) = object : ViewModelProvider.Factory { @Suppress("UNCHECKED_CAST") override fun <T : ViewModel> create(modelClass: Class<T>): T = FinanceViewModel(repo) as T } }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun MizanApp() {
+    val context = LocalContext.current
+    val vm: FinanceViewModel = viewModel(factory = FinanceViewModel.factory(FinanceRepository(MizanDatabase.get(context).financeDao())))
+    var tab by remember { mutableStateOf(0) }
+    var period by remember { mutableStateOf("اليوم") }
+    var showAdd by remember { mutableStateOf(false) }
+    var showBudget by remember { mutableStateOf(false) }
+    var dark by remember { mutableStateOf(false) }
+    MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) {
+            Scaffold(topBar = { TopAppBar(title = { Text("ميزان", fontWeight = FontWeight.Bold) }, actions = { IconButton(onClick = { dark = !dark }) { Icon(Icons.Default.Brightness6, "المظهر") } }) },
+                bottomBar = { NavigationBar { listOf("الرئيسية", "العمليات", "الميزانية", "التقارير", "الإعدادات").forEachIndexed { i, label -> NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(listOf(Icons.Default.Home, Icons.Default.ReceiptLong, Icons.Default.AccountBalanceWallet, Icons.Default.BarChart, Icons.Default.Settings)[i], null) }, label = { Text(label) }) } } },
+                floatingActionButton = { if (tab == 0 || tab == 1) FloatingActionButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, "إضافة") } }) { padding ->
+                Box(Modifier.padding(padding).fillMaxSize()) {
+                    when(tab) {
+                        0 -> Dashboard(vm, period, { period = it }, { showAdd = true })
+                        1 -> TransactionsScreen(vm)
+                        2 -> BudgetScreen(vm)
+                        3 -> ReportsScreen(vm)
+                        else -> SettingsScreen(vm, dark) { dark = it }
+                    }
+                }
+            }
+            if (showAdd) AddTransactionDialog(onDismiss = { showAdd = false }, onSave = { type, amount, category, desc, notes -> vm.add(type, amount, category, desc, notes); showAdd = false })
+            if (showBudget) BudgetDialog(vm.budget, { showBudget = false }) { vm.saveBudget(it); showBudget = false }
+            vm.message?.let { msg -> AlertDialog(onDismissRequest = vm::dismissMessage, confirmButton = { TextButton(onClick = vm::dismissMessage) { Text("حسناً") } }, text = { Text(msg) }) }
+        }
+    }
+}
+
+@Composable private fun Dashboard(vm: FinanceViewModel, period: String, onPeriod: (String) -> Unit, onAdd: () -> Unit) {
+    val (income, expense) = vm.totals(period)
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text("ملخصك المالي", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
+        item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("اليوم", "الأسبوع", "الشهر").forEach { FilterChip(selected = period == it, onClick = { onPeriod(it) }, label = { Text(it) }) } } }
+        item { SummaryCard("إجمالي الرصيد", money(vm.balance(), vm.currency), "صافي جميع العمليات المسجلة", MaterialTheme.colorScheme.primaryContainer) }
+        item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { SummaryCard("الدخل - $period", money(income, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer, Modifier.weight(1f)); SummaryCard("المصاريف - $period", money(expense, vm.currency), "", MaterialTheme.colorScheme.errorContainer, Modifier.weight(1f)) } }
+        item { SummaryCard("الصافي - $period", money(income - expense, vm.currency), "الدخل ناقص المصروفات", MaterialTheme.colorScheme.tertiaryContainer) }
+        item { Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("إضافة عملية جديدة") } }
+        item { Text("آخر العمليات", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        items(vm.transactions.value.take(5)) { TransactionRow(it, vm.currency) {} }
+        if (vm.transactions.value.isEmpty()) item { EmptyState("لا توجد عمليات بعد", "ابدأ بإضافة أول دخل أو مصروف.") }
+    }
+}
+
+@Composable private fun SummaryCard(title: String, value: String, subtitle: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = color), shape = RoundedCornerShape(18.dp)) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { Text(title, style = MaterialTheme.typography.titleSmall); Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall) } }
+}
+
+@Composable private fun TransactionsScreen(vm: FinanceViewModel) {
+    var filter by remember { mutableStateOf("الكل") }
+    val rows = vm.transactions.value.filter { filter == "الكل" || (filter == "الدخل" && it.type == "INCOME") || (filter == "المصروفات" && it.type == "EXPENSE") }
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text("سجل العمليات", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("الكل", "الدخل", "المصروفات").forEach { FilterChip(selected = filter == it, onClick = { filter = it }, label = { Text(it) }) } }
+        if (rows.isEmpty()) EmptyState("لا توجد نتائج", "أضف عملية أو غيّر عامل التصفية.") else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) { items(rows, key = { it.id }) { row -> TransactionRow(row, vm.currency) { vm.delete(row) } } }
+    }
+}
+
+@Composable private fun TransactionRow(item: FinanceTransaction, currency: String, onDelete: () -> Unit) {
+    Card(shape = RoundedCornerShape(14.dp)) { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(if (item.type == "INCOME") Icons.Default.TrendingUp else Icons.Default.TrendingDown, null, tint = if(item.type == "INCOME") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+        Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { Text(item.description.ifBlank { item.category }, fontWeight = FontWeight.SemiBold); Text("${item.category} • ${java.text.SimpleDateFormat("yyyy/MM/dd", Locale("ar")).format(Date(item.dateMillis))}", style = MaterialTheme.typography.bodySmall) }
+        Text((if(item.type == "INCOME") "+" else "−") + money(item.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO, item.currency), fontWeight = FontWeight.Bold)
+        IconButton(onClick = onDelete) { Icon(Icons.Default.DeleteOutline, "حذف") }
+    } }
+}
+
+@Composable private fun BudgetScreen(vm: FinanceViewModel) {
+    val (_, expense) = vm.totals("الشهر")
+    val budget = vm.budget.toBigDecimalOrNull() ?: BigDecimal.ZERO
+    val ratio = if (budget > BigDecimal.ZERO) (expense.toFloat() / budget.toFloat()).coerceIn(0f, 1f) else 0f
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("الميزانية الشهرية", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        SummaryCard("الميزانية المحددة", if (budget > BigDecimal.ZERO) money(budget, vm.currency) else "لم تحدد ميزانية", "", MaterialTheme.colorScheme.primaryContainer)
+        SummaryCard("المصروف هذا الشهر", money(expense, vm.currency), "", MaterialTheme.colorScheme.errorContainer)
+        SummaryCard("المتبقي", money(budget - expense, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer)
+        LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth())
+        Text("استهلاك الميزانية: ${(ratio * 100).toInt()}%")
+        if (ratio >= 1f && budget > BigDecimal.ZERO) Text("تجاوزت الميزانية الشهرية.", color = MaterialTheme.colorScheme.error)
+        else if (ratio >= .8f) Text("تنبيه: وصلت إلى 80% من الميزانية.", color = MaterialTheme.colorScheme.error)
+        var draft by remember(vm.budget) { mutableStateOf(vm.budget) }
+        OutlinedTextField(value = draft, onValueChange = { draft = it }, label = { Text("ميزانية الشهر (${vm.currency})") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+        Button(onClick = { vm.saveBudget(draft) }, modifier = Modifier.fillMaxWidth()) { Text("حفظ الميزانية") }
+    }
+}
+
+@Composable private fun ReportsScreen(vm: FinanceViewModel) {
+    val (i, e) = vm.totals("الشهر")
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("التقارير", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        SummaryCard("الدخل الشهري", money(i, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer)
+        SummaryCard("المصروفات الشهرية", money(e, vm.currency), "", MaterialTheme.colorScheme.errorContainer)
+        SummaryCard("الادخار / الصافي", money(i - e, vm.currency), "الدخل ناقص المصروفات", MaterialTheme.colorScheme.primaryContainer)
+        Text("المصروفات حسب التصنيف", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        val groups = vm.transactions.value.filter { it.type == "EXPENSE" }.groupBy { it.category }.mapValues { (_, list) -> list.fold(BigDecimal.ZERO) { a, t -> a + (t.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO) } }
+        groups.forEach { (cat, amount) -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(cat); Text(money(amount, vm.currency), fontWeight = FontWeight.SemiBold) } }
+        if (groups.isEmpty()) EmptyState("لا توجد بيانات كافية", "ستظهر تفاصيل التصنيفات بعد تسجيل المصروفات.")
+    }
+}
+
+@Composable private fun SettingsScreen(vm: FinanceViewModel, dark: Boolean, onDark: (Boolean) -> Unit) {
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("الإعدادات", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("العملة الرئيسية", style = MaterialTheme.typography.titleMedium)
+        var expanded by remember { mutableStateOf(false) }
+        Box { OutlinedButton(onClick = { expanded = true }) { Text("${vm.currency}  •  تغيير العملة") }; DropdownMenu(expanded, { expanded = false }) { listOf("EUR", "USD", "IQD", "GBP", "CZK", "HUF", "PLN", "SAR", "AED").forEach { DropdownMenuItem(text = { Text(it) }, onClick = { vm.changeCurrency(it); expanded = false }) } } }
+        Text("ملاحظة: لا يتم تحويل العمليات المسجلة تلقائياً عند تغيير العملة. تبقى كل عملية محفوظة بعملتها الأصلية.", style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) { Text("الوضع الداكن", Modifier.weight(1f)); Switch(dark, onDark) }
+        Text("Mizan 1.0.0 • البيانات محفوظة محلياً على هذا الجهاز", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable private fun AddTransactionDialog(onDismiss: () -> Unit, onSave: (String, String, String, String, String) -> Unit) {
+    var type by remember { mutableStateOf("EXPENSE") }; var amount by remember { mutableStateOf("") }; var category by remember { mutableStateOf("طعام") }; var desc by remember { mutableStateOf("") }; var notes by remember { mutableStateOf("") }; var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("إضافة عملية") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row { FilterChip(type == "EXPENSE", { type = "EXPENSE" }, label = { Text("مصروف") }); Spacer(Modifier.width(8.dp)); FilterChip(type == "INCOME", { type = "INCOME" }, label = { Text("دخل") }) }
+        OutlinedTextField(amount, { amount = it }, label = { Text("المبلغ") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+        OutlinedTextField(category, { category = it }, label = { Text("التصنيف") }, singleLine = true)
+        OutlinedTextField(desc, { desc = it }, label = { Text("الوصف") }, singleLine = true)
+        OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات") })
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    } }, confirmButton = { TextButton(onClick = { if (amount.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } != true) error = "أدخل مبلغاً صحيحاً" else onSave(type, amount, category.ifBlank { "أخرى" }, desc, notes) }) { Text("حفظ") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
+}
+
+@Composable private fun BudgetDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) { var value by remember { mutableStateOf(current) }; AlertDialog(onDismissRequest = onDismiss, title = { Text("الميزانية") }, text = { OutlinedTextField(value, { value = it }, label = { Text("المبلغ") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)) }, confirmButton = { TextButton(onClick = { onSave(value) }) { Text("حفظ") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }) }
+
+@Composable private fun EmptyState(title: String, body: String) { Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.Inbox, null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(40.dp)); Text(title, fontWeight = FontWeight.SemiBold); Text(body, style = MaterialTheme.typography.bodySmall) } }
+private fun money(value: BigDecimal, currency: String): String = try { NumberFormat.getNumberInstance(Locale("ar")).apply { minimumFractionDigits = 2; maximumFractionDigits = 2 }.format(value) + " " + currency } catch (_: Exception) { "$value $currency" }
