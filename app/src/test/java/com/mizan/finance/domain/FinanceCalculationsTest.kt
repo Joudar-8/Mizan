@@ -5,47 +5,59 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.math.BigDecimal
 import java.time.LocalDate
-import java.time.ZoneId
+import java.time.ZoneOffset
 
 class FinanceCalculationsTest {
-    private val zone = ZoneId.of("UTC")
-    private val day1 = LocalDate.of(2026, 12, 30).atStartOfDay(zone).toInstant().toEpochMilli()
-    private val day2 = LocalDate.of(2026, 12, 31).atStartOfDay(zone).toInstant().toEpochMilli()
+    private val utc = ZoneOffset.UTC
 
-    private fun row(type: String, amount: String, currency: String, date: Long) =
-        FinanceTransaction(type = type, amount = amount, currency = currency, category = "test", dateMillis = date)
-
-    @Test fun sumIncludesOnlyMatchingCurrencyAndDateRange() {
-        val rows = listOf(row("INCOME", "100", "EUR", day1), row("INCOME", "200", "USD", day1), row("INCOME", "50", "EUR", day2))
-        assertEquals(BigDecimal("100"), FinanceCalculations.sum(rows, "INCOME", "EUR", day1, day2))
+    @Test
+    fun dayBoundsAreHalfOpen() {
+        val today = LocalDate.of(2026, 12, 30)
+        val (start, end) = FinanceCalculations.periodBounds("اليوم", today, utc)
+        assertEquals(today.atStartOfDay(utc).toInstant().toEpochMilli(), start)
+        assertEquals(today.plusDays(1).atStartOfDay(utc).toInstant().toEpochMilli(), end)
     }
 
-    @Test fun balanceDoesNotAddDifferentCurrenciesTogether() {
-        val rows = listOf(row("INCOME", "100", "EUR", day1), row("EXPENSE", "25", "EUR", day1), row("INCOME", "900", "IQD", day1))
-        assertEquals(BigDecimal("75"), FinanceCalculations.balance(rows, "EUR"))
+    @Test
+    fun weekBoundsUseIsoMondayThroughNextMonday() {
+        val (start, end) = FinanceCalculations.periodBounds("الأسبوع", LocalDate.of(2026, 12, 30), utc)
+        assertEquals(LocalDate.of(2026, 12, 28).atStartOfDay(utc).toInstant().toEpochMilli(), start)
+        assertEquals(LocalDate.of(2027, 1, 4).atStartOfDay(utc).toInstant().toEpochMilli(), end)
     }
 
-    @Test fun periodBoundsExcludeNextDay() {
-        val bounds = FinanceCalculations.periodBounds("اليوم", LocalDate.of(2026, 12, 30), zone)
-        assertEquals(day1, bounds.first)
-        assertEquals(day2, bounds.second)
+    @Test
+    fun monthBoundsHandleYearBoundary() {
+        val (start, end) = FinanceCalculations.periodBounds("الشهر", LocalDate.of(2026, 12, 30), utc)
+        assertEquals(LocalDate.of(2026, 12, 1).atStartOfDay(utc).toInstant().toEpochMilli(), start)
+        assertEquals(LocalDate.of(2027, 1, 1).atStartOfDay(utc).toInstant().toEpochMilli(), end)
     }
 
-    @Test fun categoryReportFiltersCurrencyAndMonth() {
-        val rows = listOf(row("EXPENSE", "30", "EUR", day1), row("EXPENSE", "70", "USD", day1), row("EXPENSE", "20", "EUR", day2))
-        val grouped = FinanceCalculations.expenseByCategory(rows, "EUR", day1, day2)
-        assertEquals(BigDecimal("30"), grouped["test"])
+    @Test
+    fun totalsExcludeOtherCurrenciesAndEndBoundary() {
+        val rows = listOf(
+            tx("INCOME", "100.25", "EUR", 1_000L),
+            tx("INCOME", "900.00", "USD", 1_100L),
+            tx("EXPENSE", "20.25", "EUR", 1_500L),
+            tx("INCOME", "50.00", "EUR", 2_000L)
+        )
+        assertEquals(BigDecimal("100.25"), FinanceCalculations.sum(rows, "INCOME", "EUR", 1_000L, 2_000L))
+        assertEquals(BigDecimal("20.25"), FinanceCalculations.sum(rows, "EXPENSE", "EUR", 1_000L, 2_000L))
     }
 
-    @Test fun monthBoundsCoverWholeCalendarMonth() {
-        val bounds = FinanceCalculations.periodBounds("الشهر", LocalDate.of(2026, 12, 30), zone)
-        assertEquals(LocalDate.of(2026, 12, 1).atStartOfDay(zone).toInstant().toEpochMilli(), bounds.first)
-        assertEquals(LocalDate.of(2027, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli(), bounds.second)
-    }
-    @Test fun weekBoundsUseMondayThroughSunday() {
-        val bounds = FinanceCalculations.periodBounds("الأسبوع", LocalDate.of(2026, 12, 30), zone)
-        assertEquals(LocalDate.of(2026, 12, 28).atStartOfDay(zone).toInstant().toEpochMilli(), bounds.first)
-        assertEquals(LocalDate.of(2027, 1, 4).atStartOfDay(zone).toInstant().toEpochMilli(), bounds.second)
+    @Test
+    fun balanceAndCategoryTotalsUseExactDecimalArithmetic() {
+        val rows = listOf(
+            tx("INCOME", "100.10", "EUR", 1_000L, "Salary"),
+            tx("EXPENSE", "12.05", "EUR", 1_100L, "Food"),
+            tx("EXPENSE", "7.95", "EUR", 1_200L, "Food"),
+            tx("EXPENSE", "10.00", "EUR", 1_300L, "Transport")
+        )
+        assertEquals(BigDecimal("70.10"), FinanceCalculations.balance(rows, "EUR"))
+        val groups = FinanceCalculations.expenseByCategory(rows, "EUR", 0L, 2_000L)
+        assertEquals(BigDecimal("20.00"), groups["Food"])
+        assertEquals(BigDecimal("10.00"), groups["Transport"])
     }
 
+    private fun tx(type: String, amount: String, currency: String, date: Long, category: String = "Other") =
+        FinanceTransaction(type = type, amount = amount, currency = currency, category = category, dateMillis = date)
 }
