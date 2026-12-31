@@ -191,4 +191,14 @@ class BankImportDaoTest {
         assertEquals("Food", dao.getTransaction(transactionId)?.category)
         assertEquals("Food", dao.getCategory(firstId)?.name)
     }
+    @Test
+    fun archivedCategoryCanBeRestoredToActiveList() = kotlinx.coroutines.runBlocking {
+        val id = dao.insertCategory(CategoryEntity(type = "EXPENSE", name = "Travel", normalizedName = "travel"))
+        val category = dao.getCategory(id)!!
+        dao.updateCategory(category.copy(isArchived = true))
+        assertEquals(listOf(id), dao.observeArchivedCategories("EXPENSE").first().map { it.id })
+        dao.updateCategory(category.copy(isArchived = false))
+        assertEquals(listOf(id), dao.observeCategories("EXPENSE").first().map { it.id })
+        assertEquals(emptyList<Long>(), dao.observeArchivedCategories("EXPENSE").first().map { it.id })
+    }
 }
