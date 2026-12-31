@@ -36,7 +36,11 @@ object FioCsvParser {
     fun parse(csv: String, defaultCurrency: String = "EUR"): List<ParsedFioTransaction> =
         parseDetailed(csv, defaultCurrency).transactions
 
-    fun parseDetailed(csv: String, defaultCurrency: String = "EUR"): CsvImportParseResult {
+    fun parseDetailed(
+        csv: String,
+        defaultCurrency: String = "EUR",
+        completedOnly: Boolean = false
+    ): CsvImportParseResult {
         require(csv.isNotBlank()) { "ملف CSV فارغ" }
         require(defaultCurrency.matches(Regex("[A-Z]{3}"))) { "رمز العملة الافتراضية غير صالح" }
         val content = csv.removePrefix("\uFEFF")
@@ -63,6 +67,7 @@ object FioCsvParser {
             "Příjem", "Příchozí platba", "Haben", "Crédit"
         )
         val currencyIndex = column("Měna", "Currency", "Currency code")
+        val statusIndex = if (completedOnly) column("State", "Transaction status", "Status") else -1
         val idIndex = column("ID pohybu", "ID transakce", "Transaction ID", "Movement ID", "ID", "Reference")
         val descriptionIndexes = listOf(
             column("Název protiúčtu", "Counterparty name", "Partner name", "Payee", "Payer"),
@@ -81,6 +86,13 @@ object FioCsvParser {
         records.drop(1).forEachIndexed { index, cells ->
             val rowNumber = index + 2
             if (cells.all { it.isBlank() }) return@forEachIndexed
+            if (completedOnly && statusIndex >= 0) {
+                val state = cells.getOrNull(statusIndex)?.trim()?.uppercase(Locale.ROOT).orEmpty()
+                if (state !in setOf("COMPLETED", "COMPLETE", "SETTLED", "BOOKED", "POSTED")) {
+                    skipped += rowNumber
+                    return@forEachIndexed
+                }
+            }
             try {
                 val dateText = dateIndexes.asSequence()
                     .mapNotNull { cells.getOrNull(it)?.trim()?.takeIf(String::isNotBlank) }
