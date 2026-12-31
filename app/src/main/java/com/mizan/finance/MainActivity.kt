@@ -846,7 +846,7 @@ private fun CategoryExpenseChart(items: List<Pair<String, BigDecimal>>, currency
 private fun ReportBar(label: String, value: BigDecimal, maximum: BigDecimal, color: androidx.compose.ui.graphics.Color, currency: String) {
     val fraction = if (maximum <= BigDecimal.ZERO) 0f else
         value.divide(maximum, 6, java.math.RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f)
-    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = label + ": " + money(value, currency) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = localizeMizanText(label, MizanLanguageState.current) + ": " + money(value, currency) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         MizanText(label, modifier = Modifier.widthIn(min = 52.dp, max = 78.dp), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(color))
@@ -1138,11 +1138,11 @@ private fun defaultCategories(type: String): List<String> = if (type == "INCOME"
                 singleLine = true,
                 trailingIcon = {
                     IconButton(onClick = { categoryMenuExpanded = true }) {
-                        Icon(Icons.Default.ArrowDropDown, contentDescription = "عرض التصنيفات")
+                        Icon(Icons.Default.ArrowDropDown, contentDescription = localizeMizanText("عرض التصنيفات", MizanLanguageState.current))
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
-                    .semantics { contentDescription = "التصنيف" }
+                    .semantics { contentDescription = localizeMizanText("التصنيف", MizanLanguageState.current) }
             )
             DropdownMenu(
                 expanded = categoryMenuExpanded,
