@@ -54,7 +54,11 @@ class FinanceBackupTest {
             budgets = listOf(MonthlyBudget("2026-12", "500.00", "EUR")),
             settings = listOf(AppSetting("primary_currency", "EUR")),
             bankConnections = listOf(connection),
-            bankImportedTransactions = listOf(staged)
+            bankImportedTransactions = listOf(staged),
+            categories = listOf(CategoryEntity(
+                id = 401, type = "EXPENSE", name = "Food", normalizedName = "food",
+                createdAt = 1_735_689_600_000, isArchived = false
+            ))
         )
 
         val decoded = FinanceBackupCodec.decode(FinanceBackupCodec.encode(snapshot))
