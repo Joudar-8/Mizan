@@ -981,6 +981,8 @@ private fun decodeBankCsv(bytes: ByteArray): String {
     val ioScope = rememberCoroutineScope()
     val incomeCategories by vm.incomeCategories.collectAsState()
     val expenseCategories by vm.expenseCategories.collectAsState()
+    val archivedIncomeCategories by vm.archivedIncomeCategories.collectAsState()
+    val archivedExpenseCategories by vm.archivedExpenseCategories.collectAsState()
     var categoryType by remember { mutableStateOf("EXPENSE") }
     var newCategoryName by remember { mutableStateOf("") }
     var editingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
