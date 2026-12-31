@@ -89,6 +89,7 @@ private val englishStrings = mapOf(
     "المبلغ" to "Amount",
     "التصنيف" to "Category",
     "عرض التصنيفات" to "Show categories",
+    "التصنيف" to "Category",
     "الوصف" to "Description",
     "ملاحظات" to "Notes",
     "أدخل مبلغاً صحيحاً أكبر من صفر" to "Enter a valid amount greater than zero",
