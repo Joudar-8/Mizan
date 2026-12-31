@@ -123,6 +123,11 @@ class FinanceRepository(private val dao: FinanceDao) {
         return imported to duplicates
     }
 
+    suspend fun disconnectFioApiConnection() {
+        val existing = dao.findBankConnection("fio", "fio-api-primary") ?: return
+        dao.updateBankConnection(existing.copy(connectionStatus = "DISCONNECTED"))
+    }
+
     suspend fun stageRevolutStatement(rows: List<ParsedFioTransaction>): Pair<Int, Int> =
         stageBankStatement("revolut", "Revolut", rows)
 
