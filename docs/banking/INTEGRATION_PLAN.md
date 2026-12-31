@@ -3,9 +3,9 @@
 ## Scope and rollout
 
 Initial rollout is Europe-first:
-1. Fio banka (Slovakia/Czech Republic): evaluate the bank's own API Banking interface first.
-2. Revolut: connect through an Open Banking provider that is contractually and regulatorily able to access Revolut accounts.
-3. Other European institutions: use the same provider abstraction and a live institution directory; show a bank as connectable only when the provider confirms the institution and required account/transaction permissions.
+1. Fio banka: direct, read-only Fio API Banking using the user's own account-monitoring token, plus CSV import as a fallback.
+2. Revolut: CSV statement import only. Do not request or store a Revolut token or login credentials.
+3. Other European institutions: evaluate a regulated Open Banking provider only after verifying coverage, legal role, pricing and security.
 
 Iraqi banks and Qi Card are explicitly out of scope for this phase.
 
@@ -19,12 +19,14 @@ Fio's API Banking access is a separate direct integration path. Revolut's produc
 
 - Never request or store a bank login, password, PIN, card PIN, or one-time password in Mizan.
 - Never embed provider client secrets, private keys, or certificates in the Android application.
-- Use a backend for OAuth callbacks, token exchange, refresh, provider webhooks, and secret management.
-- Keep access read-only in the first release: accounts, balances, and booked/pending transactions only where supported.
-- Request explicit, institution-hosted user consent. Record consent expiry and require re-authorisation when it expires.
-- Store only masked account references in the local database. Do not persist full IBANs unless a documented product requirement and security review justify it.
-- Allow users to disconnect an account and delete its local connection and staged-import data.
-- Do not initiate payments in the first release.
+- Fio classic API: accept only a 64-character account-monitoring token (not a payment-capable token); encrypt it using Android Keystore AES-GCM and keep ciphertext outside Room. Never include it in backup/export, logs, analytics or crash reports. Provide replace and delete actions.
+- Fio token is account-specific and expires within at most 180 days; the user may enable bank-side automatic extension. Show a last-sync status and a clear re-entry/re-authorisation path when the token expires or is revoked.
+- Fio API calls use HTTPS GET only. Never implement POST/payment endpoints. Respect Fio's recommended minimum 30-second interval between requests using the same token.
+- Fio history older than 90 days requires the user to unlock historical access in Fio Internetbanking; do not silently retry or imply the app can bypass this.
+- Keep access read-only in the first release.
+- Store only masked account references in Room. Do not persist full IBANs unless a documented product requirement and security review justify it.
+- Allow users to disconnect an account and delete its local connection, encrypted token and staged-import data.
+- Revolut remains CSV-only; no token, password, PIN or OAuth flow is requested by Mizan.
 
 ## Local data model now added
 
@@ -36,15 +38,16 @@ A unique index on (connection, provider transaction ID) prevents the same provid
 
 ## Provider adapter contract to implement next
 
-The backend/provider layer must normalize each provider into:
-- institution discovery and capability metadata;
-- hosted consent / authorization URL;
-- connection status and consent expiry;
-- account list with masked identifiers;
-- paginated transaction sync with stable provider transaction IDs;
-- explicit disconnect/revoke support.
+For Fio classic API Banking, implement a local Android adapter:
+- securely add, validate, replace and remove the user's read-only token;
+- fetch a selected date range using `https://fioapi.fio.cz/v1/rest/periods/{token}/{from}/{to}/transactions.json`;
+- parse Fio JSON `accountStatement.info` and `transactionList`; use Fio's unique movement ID as the stable provider transaction ID;
+- stage rows for user review, preserving the existing atomic import and duplicate protection;
+- persist the last successful sync range locally and use a small overlap on the next sync to avoid missing late-booked items; deduplicate by movement ID;
+- do not use Fio's server-side `last` bookmark for the initial implementation because it is shared by clients using that token and may be advanced by other software;
+- use a user-selected date range initially; automatic sync must not poll more frequently than the bank's documented 30-second minimum.
 
-Provider-specific differences must remain behind adapters. The Android app must not call Fio or an aggregator with private credentials directly.
+Keep Revolut CSV parsing separate from Fio token/API logic, while reusing the normalized staged-transaction model. Provider-specific differences must remain behind adapters.
 
 ## Release gates
 
@@ -59,4 +62,6 @@ Do not mark Fio, Revolut, or another institution as supported until:
 
 ## Current implementation status
 
-The Room persistence and import-staging foundation is implemented. No live bank connection is available yet. The next implementation step is a secure backend and a concrete provider adapter, beginning with Fio sandbox/API access and an Open Banking provider evaluation for Revolut and wider European coverage.
+The Room persistence and import-staging foundation and Fio CSV import flow are implemented. The Fio token UI, Android Keystore token vault, HTTPS client, Fio JSON parser and live sync flow are not yet implemented. Revolut CSV import exists as a UI flow but must be validated against the user's actual export layout. No live bank connection is available yet.
+
+Next: implement the Fio read-only token flow locally on Android, with token input on-device only. Do not ask the user to paste a token into ChatGPT, GitHub issues, source files or test fixtures.
