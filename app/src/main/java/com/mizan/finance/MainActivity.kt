@@ -95,7 +95,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
             Triple(staged.first, staged.second, parseResult.skippedRows)
         }
             .onSuccess { (count, duplicates, skippedRows) ->
-                val skippedText = if (skippedRows.isEmpty()) "" else "؛ تعذّر فهم ${"$"}{skippedRows.size} صف (أرقام الصفوف: ${"$"}{skippedRows.joinToString(", ")})"
+                val skippedText = if (skippedRows.isEmpty()) "" else "؛ تعذّر فهم " + skippedRows.size + " صف (أرقام الصفوف: " + skippedRows.joinToString(", ") + ")"
                 message = "($providerName) أُضيفت $count عملية للمراجعة، والمكرر: $duplicates$skippedText"
             }
             .onFailure { message = it.message ?: "تعذر قراءة كشف $providerName" }
