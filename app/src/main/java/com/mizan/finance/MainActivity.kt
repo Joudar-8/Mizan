@@ -164,6 +164,10 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     val expenseCategories by vm.expenseCategories.collectAsState()
     val archivedIncomeCategories by vm.archivedIncomeCategories.collectAsState()
     val archivedExpenseCategories by vm.archivedExpenseCategories.collectAsState()
+    var language by remember {
+        mutableStateOf(context.getSharedPreferences("mizan_preferences", android.content.Context.MODE_PRIVATE).getString("language", "ar") ?: "ar")
+    }
+    MizanLanguageState.current = language
     var tab by remember { mutableStateOf(0) }
     var period by remember { mutableStateOf("اليوم") }
     var showAdd by remember { mutableStateOf(false) }
