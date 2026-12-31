@@ -157,14 +157,21 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     val pendingBankReviews by vm.pendingBankReviews.collectAsState()
     val incomeCategories by vm.incomeCategories.collectAsState()
     val expenseCategories by vm.expenseCategories.collectAsState()
+    var language by remember {
+        mutableStateOf(context.getSharedPreferences("mizan_preferences", android.content.Context.MODE_PRIVATE).getString("language", "ar") ?: "ar")
+    }
+    MizanLanguageState.current = language
     var tab by remember { mutableStateOf(0) }
     var period by remember { mutableStateOf("اليوم") }
     var showAdd by remember { mutableStateOf(false) }
     val dark = vm.darkMode
     MaterialTheme(colorScheme = mizanColorScheme(dark)) {
-        CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) {
-            Scaffold(topBar = { TopAppBar(title = { Text("ميزان", fontWeight = FontWeight.Bold) }, actions = { IconButton(onClick = { tab = 5 }) { Icon(Icons.Default.Settings, "الإعدادات") }; IconButton(onClick = { vm.persistDarkMode(!dark) }) { Icon(Icons.Default.Brightness6, "المظهر") } }) },
-                bottomBar = { NavigationBar { listOf("الرئيسية", "العمليات", "الميزانية", "التقارير", "البنوك").forEachIndexed { i, label -> NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(listOf(Icons.Default.Home, Icons.Default.ReceiptLong, Icons.Default.AccountBalanceWallet, Icons.Default.BarChart, Icons.Default.AccountBalance)[i], null) }, label = { Text(label) }) } } },
+        CompositionLocalProvider(
+            LocalMizanLanguage provides language,
+            androidx.compose.ui.platform.LocalLayoutDirection provides if (language == "ar") androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
+        ) {
+            Scaffold(topBar = { TopAppBar(title = { MizanText("ميزان", fontWeight = FontWeight.Bold) }, actions = { IconButton(onClick = { tab = 5 }) { Icon(Icons.Default.Settings, "الإعدادات") }; IconButton(onClick = { vm.persistDarkMode(!dark) }) { Icon(Icons.Default.Brightness6, "المظهر") } }) },
+                bottomBar = { NavigationBar { listOf("الرئيسية", "العمليات", "الميزانية", "التقارير", "البنوك").forEachIndexed { i, label -> NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(listOf(Icons.Default.Home, Icons.Default.ReceiptLong, Icons.Default.AccountBalanceWallet, Icons.Default.BarChart, Icons.Default.AccountBalance)[i], null) }, label = { MizanText(label) }) } } },
                 floatingActionButton = { if (tab == 0 || tab == 1) FloatingActionButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, "إضافة") } }) { padding ->
                 Box(Modifier.padding(padding).fillMaxSize()) {
                     when(tab) {
@@ -173,12 +180,17 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
                         2 -> BudgetScreen(vm, transactions)
                         3 -> ReportsScreen(vm, transactions)
                         4 -> BankAccountsScreen(vm, bankConnections, pendingBankReviews)
-                        else -> SettingsScreen(vm, dark) { vm.persistDarkMode(it) }
+                        else -> SettingsScreen(vm, dark, language, { vm.persistDarkMode(it) }) { selectedLanguage ->
+                            language = selectedLanguage
+                            MizanLanguageState.current = selectedLanguage
+                            context.getSharedPreferences("mizan_preferences", android.content.Context.MODE_PRIVATE)
+                                .edit().putString("language", selectedLanguage).apply()
+                        }
                     }
                 }
             }
             if (showAdd) AddTransactionDialog(incomeCategories = (incomeCategories.map { it.name } + transactions.filter { it.type == "INCOME" }.map { it.category }).distinct(), expenseCategories = (expenseCategories.map { it.name } + transactions.filter { it.type == "EXPENSE" }.map { it.category }).distinct(), onDismiss = { showAdd = false }, onSave = { type, amount, category, desc, notes, applyAll, dateMillis -> vm.add(type, amount, category, desc, notes, applyAll, dateMillis); showAdd = false })
-            vm.message?.let { msg -> AlertDialog(onDismissRequest = vm::dismissMessage, confirmButton = { TextButton(onClick = vm::dismissMessage) { Text("حسناً") } }, text = { Text(msg) }) }
+            vm.message?.let { msg -> AlertDialog(onDismissRequest = vm::dismissMessage, confirmButton = { TextButton(onClick = vm::dismissMessage) { MizanText("حسناً") } }, text = { MizanText(msg) }) }
         }
     }
 }
@@ -232,8 +244,8 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("مرحباً بك في", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("ميزان", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
+                    MizanText("مرحباً بك في", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    MizanText("ميزان", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                     Icon(Icons.Default.AccountBalanceWallet, contentDescription = "ميزان", tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(13.dp).size(25.dp))
@@ -248,32 +260,32 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
             ) {
                 Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("إجمالي رصيدك", color = Color(0xFFC7DED6), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        MizanText("إجمالي رصيدك", color = Color(0xFFC7DED6), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                         Surface(color = Color(0xFF2C5B50), shape = RoundedCornerShape(50)) {
-                            Text(vm.currency, color = Color.White, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp))
+                            MizanText(vm.currency, color = Color.White, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp))
                         }
                     }
-                    Text(money(vm.balance(transactions), vm.currency), color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                    MizanText(money(vm.balance(transactions), vm.currency), color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                     HorizontalDivider(color = Color(0xFF41675F))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.AutoGraph, contentDescription = null, tint = Color(0xFF7BE0BB), modifier = Modifier.size(19.dp))
                         Spacer(Modifier.width(7.dp))
-                        Text("صافي الحركة خلال $period", color = Color(0xFFC7DED6), style = MaterialTheme.typography.bodyMedium)
+                        MizanText("صافي الحركة خلال $period", color = Color(0xFFC7DED6), style = MaterialTheme.typography.bodyMedium)
                         Spacer(Modifier.weight(1f))
-                        Text(money(net, vm.currency), color = Color(0xFF8DE5C4), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                        MizanText(money(net, vm.currency), color = Color(0xFF8DE5C4), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }
         }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("نظرة عامة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                MizanText("نظرة عامة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("اليوم", "الأسبوع", "الشهر").forEach { value ->
                         FilterChip(
                             selected = period == value,
                             onClick = { onPeriod(value) },
-                            label = { Text(value, style = MaterialTheme.typography.labelMedium) },
+                            label = { MizanText(value, style = MaterialTheme.typography.labelMedium) },
                             modifier = Modifier.height(34.dp)
                         )
                     }
@@ -290,8 +302,8 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
             Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("توزيع الحركة المالية", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text(period, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                        MizanText("توزيع الحركة المالية", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        MizanText(period, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                     }
                     Row(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant)) {
                         if (incomeRatio > 0f) Box(Modifier.weight(incomeRatio).fillMaxHeight().background(Color(0xFF238A68)))
@@ -301,12 +313,12 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(Color(0xFF238A68)))
                             Spacer(Modifier.width(6.dp))
-                            Text("الدخل", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            MizanText("الدخل", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(Color(0xFFC76B62)))
                             Spacer(Modifier.width(6.dp))
-                            Text("المصروفات", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            MizanText("المصروفات", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -314,7 +326,7 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
         }
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("آخر العمليات", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                MizanText("آخر العمليات", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             }
         }
         if (recent.isEmpty()) {
@@ -326,7 +338,7 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
             OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(vertical = 14.dp)) {
                 Icon(Icons.Default.Add, null)
                 Spacer(Modifier.width(8.dp))
-                Text("إضافة دخل أو مصروف", fontWeight = FontWeight.SemiBold)
+                MizanText("إضافة دخل أو مصروف", fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -347,26 +359,26 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
                     Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.padding(8.dp).size(18.dp))
                 }
                 Spacer(Modifier.width(8.dp))
-                Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MizanText(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(money(amount, currency), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            MizanText(money(amount, currency), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
         }
     }
 }
 
 @Composable private fun ScreenHeading(title: String, subtitle: String) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(bottom = 4.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        MizanText(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
+        MizanText(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable private fun SummaryCard(title: String, value: String, subtitle: String, color: Color, modifier: Modifier = Modifier) {
     Card(modifier, colors = CardDefaults.cardColors(containerColor = color), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall)
+            MizanText(title, style = MaterialTheme.typography.titleSmall)
+            MizanText(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            if (subtitle.isNotBlank()) MizanText(subtitle, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -404,7 +416,7 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
             value = searchQuery,
             onValueChange = { searchQuery = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("ابحث بالوصف أو التصنيف أو المبلغ") },
+            label = { MizanText("ابحث بالوصف أو التصنيف أو المبلغ") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
@@ -421,47 +433,47 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
                     filter = value
                     selectedIds = emptySet()
                     selectionMode = false
-                }, label = { Text(value) })
+                }, label = { MizanText(value) })
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("كل الفترات", "هذا الشهر", "آخر 30 يوماً").forEach { value ->
-                FilterChip(selected = dateFilter == value, onClick = { dateFilter = value; selectedIds = emptySet() }, label = { Text(value) })
+                FilterChip(selected = dateFilter == value, onClick = { dateFilter = value; selectedIds = emptySet() }, label = { MizanText(value) })
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box {
                 OutlinedButton(onClick = { categoryMenuExpanded = true }) {
-                    Text(selectedCategory)
+                    MizanText(selectedCategory)
                     Icon(Icons.Default.ArrowDropDown, contentDescription = null)
                 }
                 DropdownMenu(expanded = categoryMenuExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
-                    DropdownMenuItem(text = { Text("كل التصنيفات") }, onClick = { selectedCategory = "كل التصنيفات"; categoryMenuExpanded = false; selectedIds = emptySet() })
+                    DropdownMenuItem(text = { MizanText("كل التصنيفات") }, onClick = { selectedCategory = "كل التصنيفات"; categoryMenuExpanded = false; selectedIds = emptySet() })
                     categories.forEach { category ->
-                        DropdownMenuItem(text = { Text(category) }, onClick = { selectedCategory = category; categoryMenuExpanded = false; selectedIds = emptySet() })
+                        DropdownMenuItem(text = { MizanText(category) }, onClick = { selectedCategory = category; categoryMenuExpanded = false; selectedIds = emptySet() })
                     }
                 }
             }
-            Text("النتائج: ${rows.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            MizanText("النتائج: ${rows.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!selectionMode) {
                 OutlinedButton(onClick = { selectionMode = true; selectedIds = emptySet() }) {
                     Icon(Icons.Default.Checklist, null)
                     Spacer(Modifier.width(6.dp))
-                    Text("تحديد عمليات")
+                    MizanText("تحديد عمليات")
                 }
             } else {
-                Text("${selectedIds.size} محددة", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                MizanText("${selectedIds.size} محددة", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = { selectedIds = if (selectedIds.containsAll(visibleIds)) emptySet() else visibleIds }) {
-                    Text(if (visibleIds.isNotEmpty() && selectedIds.containsAll(visibleIds)) "إلغاء تحديد الكل" else "تحديد الكل")
+                    MizanText(if (visibleIds.isNotEmpty() && selectedIds.containsAll(visibleIds)) "إلغاء تحديد الكل" else "تحديد الكل")
                 }
                 Button(onClick = { pendingDeleteIds = selectedIds }, enabled = selectedIds.isNotEmpty(), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
                     Icon(Icons.Default.Delete, null)
                     Spacer(Modifier.width(4.dp))
-                    Text("حذف")
+                    MizanText("حذف")
                 }
-                TextButton(onClick = { selectionMode = false; selectedIds = emptySet() }) { Text("إلغاء") }
+                TextButton(onClick = { selectionMode = false; selectedIds = emptySet() }) { MizanText("إلغاء") }
             }
         }
         if (rows.isEmpty()) {
@@ -496,17 +508,17 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
         val count = pendingDeleteIds.size
         AlertDialog(
             onDismissRequest = { pendingDeleteIds = emptySet() },
-            title = { Text(if (count == 1) "تأكيد حذف العملية" else "تأكيد حذف العمليات") },
-            text = { Text((if (count == 1) "هل تريد حذف هذه العملية؟" else "هل تريد حذف $count عملية محددة؟") + " إذا كانت هناك عملية مستوردة من كشف بنك، فسيتم حذفها من السجل وإعادتها إلى قائمة المراجعة البنكية؛ ويمكن استيرادها مرة أخرى. لا يمكن التراجع عن حذف عمليات السجل.") },
+            title = { MizanText(if (count == 1) "تأكيد حذف العملية" else "تأكيد حذف العمليات") },
+            text = { MizanText((if (count == 1) "هل تريد حذف هذه العملية؟" else "هل تريد حذف $count عملية محددة؟") + " إذا كانت هناك عملية مستوردة من كشف بنك، فسيتم حذفها من السجل وإعادتها إلى قائمة المراجعة البنكية؛ ويمكن استيرادها مرة أخرى. لا يمكن التراجع عن حذف عمليات السجل.") },
             confirmButton = {
                 TextButton(onClick = {
                     vm.deleteTransactions(pendingDeleteIds)
                     pendingDeleteIds = emptySet()
                     selectedIds = emptySet()
                     selectionMode = false
-                }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+                }) { MizanText("حذف", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { pendingDeleteIds = emptySet() }) { Text("إلغاء") } }
+            dismissButton = { TextButton(onClick = { pendingDeleteIds = emptySet() }) { MizanText("إلغاء") } }
         )
     }
 }
@@ -530,10 +542,10 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(item.description.ifBlank { item.category }, fontWeight = FontWeight.SemiBold)
-                Text("${item.category} • ${java.text.SimpleDateFormat("yyyy/MM/dd", Locale("ar")).format(Date(item.dateMillis))}", style = MaterialTheme.typography.bodySmall)
+                MizanText(item.description.ifBlank { item.category }, fontWeight = FontWeight.SemiBold)
+                MizanText("${item.category} • ${java.text.SimpleDateFormat("yyyy/MM/dd", MizanLanguageState.locale).format(Date(item.dateMillis))}", style = MaterialTheme.typography.bodySmall)
             }
-            Text((if(item.type == "INCOME") "+" else "−") + money(AmountParser.parse(item.amount) ?: BigDecimal.ZERO, item.currency), fontWeight = FontWeight.Bold)
+            MizanText((if(item.type == "INCOME") "+" else "−") + money(AmountParser.parse(item.amount) ?: BigDecimal.ZERO, item.currency), fontWeight = FontWeight.Bold)
             if (showDelete) {
                 IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "تعديل") }
                 IconButton(onClick = onDelete) { Icon(Icons.Default.DeleteOutline, "حذف") }
@@ -559,21 +571,21 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("تعديل العملية") },
+        title = { MizanText("تعديل العملية") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (item.type == "INCOME") "دخل" else "مصروف", style = MaterialTheme.typography.labelLarge)
-                Text("العملة: ${item.currency}", style = MaterialTheme.typography.bodySmall)
+                MizanText(if (item.type == "INCOME") "دخل" else "مصروف", style = MaterialTheme.typography.labelLarge)
+                MizanText("العملة: ${item.currency}", style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick = { showDatePicker = true }) {
-                    Text("تاريخ العملية: " + java.text.SimpleDateFormat("yyyy/MM/dd", Locale("ar")).format(Date(selectedDate)))
+                    MizanText("تاريخ العملية: " + java.text.SimpleDateFormat("yyyy/MM/dd", MizanLanguageState.locale).format(Date(selectedDate)))
                 }
-                OutlinedTextField(amount, { amount = it; error = null }, label = { Text("المبلغ") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                OutlinedTextField(amount, { amount = it; error = null }, label = { MizanText("المبلغ") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                 Box {
                     OutlinedTextField(
                         value = category,
                         onValueChange = { category = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("التصنيف") },
+                        label = { MizanText("التصنيف") },
                         singleLine = true,
                         trailingIcon = {
                             IconButton(onClick = { categoryMenuExpanded = true }) {
@@ -584,15 +596,15 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
                     DropdownMenu(expanded = categoryMenuExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
                         categoryOptions.forEach { option ->
                             DropdownMenuItem(
-                                text = { Text(option) },
+                                text = { MizanText(option) },
                                 onClick = { category = option; categoryMenuExpanded = false }
                             )
                         }
                     }
                 }
-                OutlinedTextField(description, { description = it }, label = { Text("الوصف") }, singleLine = true)
-                OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات") })
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                OutlinedTextField(description, { description = it }, label = { MizanText("الوصف") }, singleLine = true)
+                OutlinedTextField(notes, { notes = it }, label = { MizanText("ملاحظات") })
+                error?.let { MizanText(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
@@ -604,9 +616,9 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
                 } else {
                     onSave(item.copy(amount = AmountParser.parse(amount)!!.toPlainString(), category = category.trim(), description = description.trim(), notes = notes.trim(), dateMillis = selectedDate))
                 }
-            }) { Text("حفظ التعديلات") }
+            }) { MizanText("حفظ التعديلات") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+        dismissButton = { TextButton(onClick = onDismiss) { MizanText("إلغاء") } }
     )
     if (showDatePicker) {
         MizanDatePickerDialog(
@@ -628,18 +640,18 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
         SummaryCard("المصروف هذا الشهر", money(expense, vm.currency), "", MaterialTheme.colorScheme.errorContainer)
         SummaryCard("المتبقي", money(budget - expense, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer)
         LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth())
-        Text("استهلاك الميزانية: ${(rawRatio * 100).toInt()}%")
-        if (ratio >= 1f && budget > BigDecimal.ZERO) Text("تجاوزت الميزانية الشهرية.", color = MaterialTheme.colorScheme.error)
-        else if (ratio >= .8f) Text("تنبيه: وصلت إلى 80% من الميزانية.", color = MaterialTheme.colorScheme.error)
+        MizanText("استهلاك الميزانية: ${(rawRatio * 100).toInt()}%")
+        if (ratio >= 1f && budget > BigDecimal.ZERO) MizanText("تجاوزت الميزانية الشهرية.", color = MaterialTheme.colorScheme.error)
+        else if (ratio >= .8f) MizanText("تنبيه: وصلت إلى 80% من الميزانية.", color = MaterialTheme.colorScheme.error)
         var draft by remember(vm.budget) { mutableStateOf(vm.budget) }
         var budgetError by remember { mutableStateOf<String?>(null) }
         OutlinedTextField(
             value = draft,
             onValueChange = { draft = it; budgetError = null },
-            label = { Text("ميزانية الشهر (${vm.currency})") },
+            label = { MizanText("ميزانية الشهر (${vm.currency})") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             isError = budgetError != null,
-            supportingText = { budgetError?.let { Text(it) } },
+            supportingText = { budgetError?.let { MizanText(it) } },
             modifier = Modifier.fillMaxWidth()
         )
         Button(onClick = {
@@ -650,7 +662,7 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
                 budgetError = null
                 vm.saveBudget(parsed.toPlainString())
             }
-        }, modifier = Modifier.fillMaxWidth()) { Text("حفظ الميزانية") }
+        }, modifier = Modifier.fillMaxWidth()) { MizanText("حفظ الميزانية") }
     }
 }
 
@@ -707,16 +719,16 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { ScreenHeading("التقارير والتحليل", "افهم اتجاهاتك المالية وقارن نتائجك بين الفترات.") }
         item {
-            Text("نطاق التقرير", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            MizanText("نطاق التقرير", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("كل السنوات", "سنة محددة", "تاريخ محدد").forEach { scope ->
-                    FilterChip(selected = reportScope == scope, onClick = { reportScope = scope }, label = { Text(scope) })
+                    FilterChip(selected = reportScope == scope, onClick = { reportScope = scope }, label = { MizanText(scope) })
                 }
             }
         }
         if (reportScope == "كل السنوات") {
             item { SummaryCard("الرصيد الكلي لكل السنوات", money(totalBalance, vm.currency), "مجموع الدخل ناقص المصروفات لكل العمليات المسجلة بالعملة الرئيسية", MaterialTheme.colorScheme.primaryContainer) }
-            item { Text("المقارنة السنوية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            item { MizanText("المقارنة السنوية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
             item { AnnualComparisonChart(annualSummaries, vm.currency) }
             if (annualSummaries.isEmpty()) {
                 item { EmptyState("لا توجد بيانات سنوية", "أضف عملياتك لتظهر المقارنة بين السنوات.") }
@@ -724,12 +736,12 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
                 items(annualSummaries) { (year, income, expense) ->
                     Card(shape = RoundedCornerShape(14.dp)) {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(year.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("الدخل"); Text(money(income, vm.currency), fontWeight = FontWeight.SemiBold) }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("المصروفات"); Text(money(expense, vm.currency), fontWeight = FontWeight.SemiBold) }
+                            MizanText(year.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { MizanText("الدخل"); MizanText(money(income, vm.currency), fontWeight = FontWeight.SemiBold) }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { MizanText("المصروفات"); MizanText(money(expense, vm.currency), fontWeight = FontWeight.SemiBold) }
                             HorizontalDivider()
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("صافي السنة", fontWeight = FontWeight.Bold); Text(money(income - expense, vm.currency), fontWeight = FontWeight.Bold) }
-                            Text("الرصيد التراكمي حتى نهاية السنة: ${money(annualBalances[year] ?: BigDecimal.ZERO, vm.currency)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { MizanText("صافي السنة", fontWeight = FontWeight.Bold); MizanText(money(income - expense, vm.currency), fontWeight = FontWeight.Bold) }
+                            MizanText("الرصيد التراكمي حتى نهاية السنة: ${money(annualBalances[year] ?: BigDecimal.ZERO, vm.currency)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -737,9 +749,9 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
         } else if (reportScope == "سنة محددة") {
             item {
                 Box {
-                    OutlinedButton(onClick = { yearMenuExpanded = true }) { Text("السنة: $selectedYear"); Icon(Icons.Default.ArrowDropDown, null) }
+                    OutlinedButton(onClick = { yearMenuExpanded = true }) { MizanText("السنة: $selectedYear"); Icon(Icons.Default.ArrowDropDown, null) }
                     DropdownMenu(expanded = yearMenuExpanded, onDismissRequest = { yearMenuExpanded = false }) {
-                        availableYears.forEach { year -> DropdownMenuItem(text = { Text(year.toString()) }, onClick = { selectedYear = year; yearMenuExpanded = false }) }
+                        availableYears.forEach { year -> DropdownMenuItem(text = { MizanText(year.toString()) }, onClick = { selectedYear = year; yearMenuExpanded = false }) }
                     }
                 }
             }
@@ -747,35 +759,35 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
             item { SummaryCard("إجمالي المصروفات في $selectedYear", money(yearExpense, vm.currency), "", MaterialTheme.colorScheme.errorContainer) }
             item { SummaryCard("صافي السنة", money(yearIncome - yearExpense, vm.currency), "دخل السنة ناقص مصروفاتها", MaterialTheme.colorScheme.tertiaryContainer) }
             item { SummaryCard("الرصيد التراكمي حتى نهاية $selectedYear", money(selectedYearBalance, vm.currency), "يشمل صافي السنوات السابقة والعمليات حتى نهاية السنة المحددة", MaterialTheme.colorScheme.primaryContainer) }
-            item { Text("مقارنة مع ${selectedYear - 1}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            item { MizanText("مقارنة مع ${selectedYear - 1}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
             item { SummaryCard("دخل السنة السابقة", money(previousYearIncome, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer) }
             item { SummaryCard("مصروفات السنة السابقة", money(previousYearExpense, vm.currency), "", MaterialTheme.colorScheme.errorContainer) }
             item { SummaryCard("فرق المصروفات السنوي", money(yearExpense - previousYearExpense, vm.currency), if (yearExpense > previousYearExpense) "المصروفات أعلى من السنة السابقة" else if (yearExpense < previousYearExpense) "المصروفات أقل من السنة السابقة" else "المصروفات مساوية للسنة السابقة", MaterialTheme.colorScheme.tertiaryContainer) }
         } else {
-            item { OutlinedButton(onClick = { showDatePicker = true }) { Icon(Icons.Default.CalendarMonth, null); Spacer(Modifier.width(8.dp)); Text("التاريخ: $reportDate") } }
+            item { OutlinedButton(onClick = { showDatePicker = true }) { Icon(Icons.Default.CalendarMonth, null); Spacer(Modifier.width(8.dp)); MizanText("التاريخ: $reportDate") } }
             item { SummaryCard("الرصيد الكلي حتى $reportDate", money(balanceAtDate, vm.currency), "الرصيد التراكمي لجميع العمليات حتى نهاية هذا اليوم", MaterialTheme.colorScheme.primaryContainer) }
             item { SummaryCard("دخل هذا اليوم", money(dateIncome, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer) }
             item { SummaryCard("مصروفات هذا اليوم", money(dateExpense, vm.currency), "", MaterialTheme.colorScheme.errorContainer) }
             item { SummaryCard("صافي هذا اليوم", money(dateIncome - dateExpense, vm.currency), "دخل اليوم ناقص مصروفاته", MaterialTheme.colorScheme.tertiaryContainer) }
         }
 
-        item { Text("ملخص الشهر الحالي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        item { MizanText("ملخص الشهر الحالي", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         item { SummaryCard("دخل هذا الشهر", money(monthIncome, vm.currency), "", MaterialTheme.colorScheme.secondaryContainer) }
         item { SummaryCard("مصروفات هذا الشهر", money(monthExpense, vm.currency), "", MaterialTheme.colorScheme.errorContainer) }
         item { SummaryCard("مقارنة المصروفات مع الشهر السابق", money(monthExpense - previousMonthExpense, vm.currency), "مصروفات الشهر السابق: ${money(previousMonthExpense, vm.currency)}", MaterialTheme.colorScheme.tertiaryContainer) }
-        item { Text("المصروفات حسب التصنيف هذا الشهر", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item { MizanText("المصروفات حسب التصنيف هذا الشهر", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         if (categoryGroups.isNotEmpty()) item { CategoryExpenseChart(categoryGroups, vm.currency) }
         if (categoryGroups.isEmpty()) {
             item { EmptyState("لا توجد بيانات كافية", "ستظهر تفاصيل التصنيفات بعد تسجيل المصروفات.") }
         } else {
             items(categoryGroups) { (category, amount) ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(category)
-                    Text(money(amount, vm.currency), fontWeight = FontWeight.SemiBold)
+                    MizanText(category)
+                    MizanText(money(amount, vm.currency), fontWeight = FontWeight.SemiBold)
                 }
             }
         }
-        item { Text("الأرصدة والمقارنات محسوبة بالعملة الرئيسية الحالية فقط. لا يتم جمع العملات المختلفة دون سعر صرف موثوق.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { MizanText("الأرصدة والمقارنات محسوبة بالعملة الرئيسية الحالية فقط. لا يتم جمع العملات المختلفة دون سعر صرف موثوق.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
     if (showDatePicker) {
         MizanDatePickerDialog(
@@ -791,13 +803,13 @@ private fun AnnualComparisonChart(items: List<Triple<Int, BigDecimal, BigDecimal
     val maximum = items.flatMap { listOf(it.second, it.third) }.maxOrNull() ?: BigDecimal.ZERO
     Card(shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("الدخل مقابل المصروفات سنوياً", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            MizanText("الدخل مقابل المصروفات سنوياً", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             if (items.isEmpty() || maximum <= BigDecimal.ZERO) {
-                Text("لا توجد مبالغ كافية لعرض الرسم.", style = MaterialTheme.typography.bodySmall)
+                MizanText("لا توجد مبالغ كافية لعرض الرسم.", style = MaterialTheme.typography.bodySmall)
             } else {
                 items.forEach { (year, income, expense) ->
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(year.toString(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        MizanText(year.toString(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                         ReportBar("الدخل", income, maximum, MaterialTheme.colorScheme.primary, currency)
                         ReportBar("المصروفات", expense, maximum, MaterialTheme.colorScheme.error, currency)
                     }
@@ -806,11 +818,11 @@ private fun AnnualComparisonChart(items: List<Triple<Int, BigDecimal, BigDecimal
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Box(Modifier.size(9.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.primary))
-                    Text("الدخل", style = MaterialTheme.typography.labelSmall)
+                    MizanText("الدخل", style = MaterialTheme.typography.labelSmall)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Box(Modifier.size(9.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.error))
-                    Text("المصروفات", style = MaterialTheme.typography.labelSmall)
+                    MizanText("المصروفات", style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -822,7 +834,7 @@ private fun CategoryExpenseChart(items: List<Pair<String, BigDecimal>>, currency
     val maximum = items.maxOfOrNull { it.second } ?: BigDecimal.ZERO
     Card(shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("توزيع المصروفات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            MizanText("توزيع المصروفات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             items.forEach { (category, amount) ->
                 ReportBar(category, amount, maximum, MaterialTheme.colorScheme.tertiary, currency)
             }
@@ -835,11 +847,11 @@ private fun ReportBar(label: String, value: BigDecimal, maximum: BigDecimal, col
     val fraction = if (maximum <= BigDecimal.ZERO) 0f else
         value.divide(maximum, 6, java.math.RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f)
     Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = label + ": " + money(value, currency) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, modifier = Modifier.widthIn(min = 52.dp, max = 78.dp), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        MizanText(label, modifier = Modifier.widthIn(min = 52.dp, max = 78.dp), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(color))
         }
-        Text(money(value, currency), modifier = Modifier.widthIn(min = 48.dp, max = 104.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        MizanText(money(value, currency), modifier = Modifier.widthIn(min = 48.dp, max = 104.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 
@@ -896,19 +908,19 @@ private fun decodeBankCsv(bytes: ByteArray): String {
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("حالة التكامل المصرفي", fontWeight = FontWeight.Bold)
-                    Text("هذه النسخة تجهّز قاعدة البيانات ومسار الاستيراد، لكنها لا تنشئ اتصالاً مباشراً بالبنوك بعد.")
-                    Text("لن نطلب منك كلمة مرور البنك أو رقم PIN داخل التطبيق.", style = MaterialTheme.typography.bodySmall)
+                    MizanText("حالة التكامل المصرفي", fontWeight = FontWeight.Bold)
+                    MizanText("هذه النسخة تجهّز قاعدة البيانات ومسار الاستيراد، لكنها لا تنشئ اتصالاً مباشراً بالبنوك بعد.")
+                    MizanText("لن نطلب منك كلمة مرور البنك أو رقم PIN داخل التطبيق.", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
-        item { Text("البنوك ذات الأولوية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        item { MizanText("البنوك ذات الأولوية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         item {
             BankProviderCard("Fio banka", "الخطة المعتمدة: ربط مباشر عبر API Banking باستخدام Token، مع استيراد CSV كخيار احتياطي. المتاح حالياً هو استيراد CSV فقط.", "الربط المباشر قيد التطوير")
             Button(onClick = { fioCsvPicker.launch(arrayOf("text/*", "text/csv", "application/vnd.ms-excel")) }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.UploadFile, null)
                 Spacer(Modifier.width(8.dp))
-                Text("اختيار كشف حساب Fio بصيغة CSV")
+                MizanText("اختيار كشف حساب Fio بصيغة CSV")
             }
         }
         item {
@@ -916,38 +928,38 @@ private fun decodeBankCsv(bytes: ByteArray): String {
             Button(onClick = { revolutCsvPicker.launch(arrayOf("text/*", "text/csv", "application/vnd.ms-excel")) }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.UploadFile, null)
                 Spacer(Modifier.width(8.dp))
-                Text("اختيار كشف حساب Revolut بصيغة CSV")
+                MizanText("اختيار كشف حساب Revolut بصيغة CSV")
             }
         }
         item { BankProviderCard("البنوك الأوروبية الأخرى", "يمكن دراسة إضافتها لاحقاً عبر مزود Open Banking مرخّص بعد التحقق من التغطية والتكلفة.", "مرحلة مستقبلية") }
-        item { Text("عمليات بانتظار المراجعة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        item { MizanText("عمليات بانتظار المراجعة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         if (pendingBankReviews.isEmpty()) {
             item { EmptyState("لا توجد عمليات معلّقة", "ستظهر هنا العمليات بعد استيرادها من مزود مصرفي. لا يوجد اتصال مباشر مفعّل حالياً.") }
         } else {
             items(pendingBankReviews, key = { it.transaction.id }) { review ->
                 Card(shape = RoundedCornerShape(14.dp)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(review.transaction.description.ifBlank { "عملية مصرفية" }, fontWeight = FontWeight.Bold)
-                        Text(review.institutionName + " • " + review.transaction.currency + " • " + java.text.SimpleDateFormat("yyyy/MM/dd", Locale("ar")).format(Date(review.transaction.bookingDateMillis)), style = MaterialTheme.typography.bodySmall)
-                        Text((if (review.transaction.direction == "INCOME") "+" else "−") + money(AmountParser.parse(review.transaction.amount) ?: BigDecimal.ZERO, review.transaction.currency), fontWeight = FontWeight.Bold)
+                        MizanText(review.transaction.description.ifBlank { "عملية مصرفية" }, fontWeight = FontWeight.Bold)
+                        MizanText(review.institutionName + " • " + review.transaction.currency + " • " + java.text.SimpleDateFormat("yyyy/MM/dd", MizanLanguageState.locale).format(Date(review.transaction.bookingDateMillis)), style = MaterialTheme.typography.bodySmall)
+                        MizanText((if (review.transaction.direction == "INCOME") "+" else "−") + money(AmountParser.parse(review.transaction.amount) ?: BigDecimal.ZERO, review.transaction.currency), fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { vm.importBankReview(review.transaction.id) }, modifier = Modifier.weight(1f)) { Text("استيراد إلى ميزان") }
-                            OutlinedButton(onClick = { vm.ignoreBankReview(review.transaction.id) }, modifier = Modifier.weight(1f)) { Text("تجاهل") }
+                            Button(onClick = { vm.importBankReview(review.transaction.id) }, modifier = Modifier.weight(1f)) { MizanText("استيراد إلى ميزان") }
+                            OutlinedButton(onClick = { vm.ignoreBankReview(review.transaction.id) }, modifier = Modifier.weight(1f)) { MizanText("تجاهل") }
                         }
                     }
                 }
             }
         }
-        item { Text("الحسابات المحفوظة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        item { MizanText("الحسابات المحفوظة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         if (bankConnections.isEmpty()) {
             item { EmptyState("لا توجد حسابات مصرفية مرتبطة", "ستظهر الحسابات هنا بعد إتمام ربط البنك بموافقتك.") }
         } else {
             items(bankConnections, key = { it.id }) { account ->
                 Card {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(account.institutionName, fontWeight = FontWeight.Bold)
-                        Text(account.accountName)
-                        Text(listOf(account.accountReference, account.currency, account.connectionStatus).filter { it.isNotBlank() }.joinToString(" • "), style = MaterialTheme.typography.bodySmall)
+                        MizanText(account.institutionName, fontWeight = FontWeight.Bold)
+                        MizanText(account.accountName)
+                        MizanText(listOf(account.accountReference, account.currency, account.connectionStatus).filter { it.isNotBlank() }.joinToString(" • "), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -961,15 +973,15 @@ private fun decodeBankCsv(bytes: ByteArray): String {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.AccountBalance, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(8.dp))
-                Text(name, fontWeight = FontWeight.SemiBold)
+                MizanText(name, fontWeight = FontWeight.SemiBold)
             }
-            Text(description, style = MaterialTheme.typography.bodySmall)
-            Text(status, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelMedium)
+            MizanText(description, style = MaterialTheme.typography.bodySmall)
+            MizanText(status, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelMedium)
         }
     }
 }
 
-@Composable private fun SettingsScreen(vm: FinanceViewModel, dark: Boolean, onDark: (Boolean) -> Unit) {
+@Composable private fun SettingsScreen(vm: FinanceViewModel, dark: Boolean, language: String, onDark: (Boolean) -> Unit, onLanguageChange: (String) -> Unit) {
     val context = LocalContext.current
     val ioScope = rememberCoroutineScope()
     val incomeCategories by vm.incomeCategories.collectAsState()
@@ -1006,71 +1018,77 @@ private fun decodeBankCsv(bytes: ByteArray): String {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         ScreenHeading("الإعدادات", "خصص ميزان واحتفظ بنسخة آمنة من بياناتك.")
-        Text("العملة الرئيسية", style = MaterialTheme.typography.titleMedium)
-        var expanded by remember { mutableStateOf(false) }
-        Box { OutlinedButton(onClick = { expanded = true }) { Text("${vm.currency}  •  تغيير العملة") }; DropdownMenu(expanded, { expanded = false }) { listOf("EUR", "USD", "IQD", "GBP", "CZK", "HUF", "PLN", "SAR", "AED").forEach { DropdownMenuItem(text = { Text(it) }, onClick = { vm.changeCurrency(it); expanded = false }) } } }
-        Text("ملاحظة: لا يتم تحويل العمليات المسجلة تلقائياً عند تغيير العملة. تبقى كل عملية محفوظة بعملتها الأصلية.", style = MaterialTheme.typography.bodySmall)
-        Row(verticalAlignment = Alignment.CenterVertically) { Text("الوضع الداكن", Modifier.weight(1f)); Switch(dark, onDark) }
-        HorizontalDivider()
-        Text("إدارة التصنيفات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("افصل تصنيفات الدخل عن المصروفات. تعديل الاسم يحدّث العمليات السابقة المرتبطة به، أما التصنيف المستخدم فلا يمكن إخفاؤه حتى لا تختفي بياناته من دون قصد.", style = MaterialTheme.typography.bodySmall)
+        MizanText("لغة التطبيق", style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = categoryType == "EXPENSE", onClick = { categoryType = "EXPENSE"; newCategoryName = "" }, label = { Text("المصروفات") })
-            FilterChip(selected = categoryType == "INCOME", onClick = { categoryType = "INCOME"; newCategoryName = "" }, label = { Text("الدخل") })
+            FilterChip(selected = language == "ar", onClick = { onLanguageChange("ar") }, label = { MizanText("العربية") })
+            FilterChip(selected = language == "en", onClick = { onLanguageChange("en") }, label = { MizanText("English") })
+        }
+        HorizontalDivider()
+        MizanText("العملة الرئيسية", style = MaterialTheme.typography.titleMedium)
+        var expanded by remember { mutableStateOf(false) }
+        Box { OutlinedButton(onClick = { expanded = true }) { MizanText("${vm.currency}  •  تغيير العملة") }; DropdownMenu(expanded, { expanded = false }) { listOf("EUR", "USD", "IQD", "GBP", "CZK", "HUF", "PLN", "SAR", "AED").forEach { DropdownMenuItem(text = { MizanText(it) }, onClick = { vm.changeCurrency(it); expanded = false }) } } }
+        MizanText("ملاحظة: لا يتم تحويل العمليات المسجلة تلقائياً عند تغيير العملة. تبقى كل عملية محفوظة بعملتها الأصلية.", style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) { MizanText("الوضع الداكن", Modifier.weight(1f)); Switch(dark, onDark) }
+        HorizontalDivider()
+        MizanText("إدارة التصنيفات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        MizanText("افصل تصنيفات الدخل عن المصروفات. تعديل الاسم يحدّث العمليات السابقة المرتبطة به، أما التصنيف المستخدم فلا يمكن إخفاؤه حتى لا تختفي بياناته من دون قصد.", style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = categoryType == "EXPENSE", onClick = { categoryType = "EXPENSE"; newCategoryName = "" }, label = { MizanText("المصروفات") })
+            FilterChip(selected = categoryType == "INCOME", onClick = { categoryType = "INCOME"; newCategoryName = "" }, label = { MizanText("الدخل") })
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = newCategoryName, onValueChange = { newCategoryName = it }, label = { Text("اسم التصنيف الجديد") }, singleLine = true, modifier = Modifier.weight(1f))
-            Button(onClick = { vm.addCategory(categoryType, newCategoryName); newCategoryName = "" }, enabled = newCategoryName.isNotBlank()) { Text("إضافة") }
+            OutlinedTextField(value = newCategoryName, onValueChange = { newCategoryName = it }, label = { MizanText("اسم التصنيف الجديد") }, singleLine = true, modifier = Modifier.weight(1f))
+            Button(onClick = { vm.addCategory(categoryType, newCategoryName); newCategoryName = "" }, enabled = newCategoryName.isNotBlank()) { MizanText("إضافة") }
         }
         val visibleCategories = if (categoryType == "INCOME") incomeCategories else expenseCategories
-        if (visibleCategories.isEmpty()) Text("لا توجد تصنيفات بعد.", style = MaterialTheme.typography.bodySmall)
+        if (visibleCategories.isEmpty()) MizanText("لا توجد تصنيفات بعد.", style = MaterialTheme.typography.bodySmall)
         visibleCategories.forEach { category ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(category.name, Modifier.weight(1f))
+                MizanText(category.name, Modifier.weight(1f))
                 IconButton(onClick = { editingCategory = category; editingCategoryName = category.name }) { Icon(Icons.Default.Edit, contentDescription = "تعديل ${category.name}") }
                 IconButton(onClick = { vm.archiveCategory(category.id) }) { Icon(Icons.Default.VisibilityOff, contentDescription = "إخفاء ${category.name}") }
             }
         }
         HorizontalDivider()
-        Text("النسخ الاحتياطي والاستعادة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("يحفظ الملف معاملاتك وميزانياتك وإعداداتك وبيانات استيراد البنوك. لا يحتوي على كلمات مرور أو رموز دخول مصرفية.", style = MaterialTheme.typography.bodySmall)
+        MizanText("النسخ الاحتياطي والاستعادة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        MizanText("يحفظ الملف معاملاتك وميزانياتك وإعداداتك وبيانات استيراد البنوك. لا يحتوي على كلمات مرور أو رموز دخول مصرفية.", style = MaterialTheme.typography.bodySmall)
         Button(onClick = { exportLauncher.launch("mizan-backup.json") }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Backup, null)
             Spacer(Modifier.width(8.dp))
-            Text("إنشاء نسخة احتياطية")
+            MizanText("إنشاء نسخة احتياطية")
         }
         OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Restore, null)
             Spacer(Modifier.width(8.dp))
-            Text("اختيار ملف للاستعادة")
+            MizanText("اختيار ملف للاستعادة")
         }
-        Text("تنبيه: الاستعادة تستبدل بيانات ميزان الحالية بالكامل. احتفظ بنسخة حديثة قبل المتابعة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        Text("Mizan 1.0.0 • البيانات محفوظة محلياً على هذا الجهاز", style = MaterialTheme.typography.bodySmall)
+        MizanText("تنبيه: الاستعادة تستبدل بيانات ميزان الحالية بالكامل. احتفظ بنسخة حديثة قبل المتابعة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        MizanText("Mizan 1.0.0 • البيانات محفوظة محلياً على هذا الجهاز", style = MaterialTheme.typography.bodySmall)
     }
     editingCategory?.let { category ->
         AlertDialog(
             onDismissRequest = { editingCategory = null },
-            title = { Text("تعديل التصنيف") },
-            text = { OutlinedTextField(value = editingCategoryName, onValueChange = { editingCategoryName = it }, label = { Text("اسم التصنيف") }, singleLine = true) },
-            confirmButton = { TextButton(onClick = { vm.renameCategory(category.id, editingCategoryName); editingCategory = null }) { Text("حفظ") } },
-            dismissButton = { TextButton(onClick = { editingCategory = null }) { Text("إلغاء") } }
+            title = { MizanText("تعديل التصنيف") },
+            text = { OutlinedTextField(value = editingCategoryName, onValueChange = { editingCategoryName = it }, label = { MizanText("اسم التصنيف") }, singleLine = true) },
+            confirmButton = { TextButton(onClick = { vm.renameCategory(category.id, editingCategoryName); editingCategory = null }) { MizanText("حفظ") } },
+            dismissButton = { TextButton(onClick = { editingCategory = null }) { MizanText("إلغاء") } }
         )
     }
     pendingRestore?.let { backup ->
         AlertDialog(
             onDismissRequest = { pendingRestore = null },
-            title = { Text("معاينة النسخة الاحتياطية") },
+            title = { MizanText("معاينة النسخة الاحتياطية") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("الملف صالح ويمكن استعادته.")
-                Text("المعاملات: ${backup.transactions.size}")
-                Text("الميزانيات: ${backup.budgets.size}")
-                Text("الإعدادات: ${backup.settings.size}")
-                Text("الحسابات المصرفية: ${backup.bankConnections.size}")
-                Text("عمليات الاستيراد المصرفي: ${backup.bankImportedTransactions.size}")
-                Text("سيتم استبدال جميع البيانات الحالية بهذه النسخة.", color = MaterialTheme.colorScheme.error)
+                MizanText("الملف صالح ويمكن استعادته.")
+                MizanText("المعاملات: ${backup.transactions.size}")
+                MizanText("الميزانيات: ${backup.budgets.size}")
+                MizanText("الإعدادات: ${backup.settings.size}")
+                MizanText("الحسابات المصرفية: ${backup.bankConnections.size}")
+                MizanText("عمليات الاستيراد المصرفي: ${backup.bankImportedTransactions.size}")
+                MizanText("سيتم استبدال جميع البيانات الحالية بهذه النسخة.", color = MaterialTheme.colorScheme.error)
             } },
-            confirmButton = { TextButton(onClick = { vm.restoreBackup(backup); pendingRestore = null }) { Text("استعادة واستبدال البيانات") } },
-            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("إلغاء") } }
+            confirmButton = { TextButton(onClick = { vm.restoreBackup(backup); pendingRestore = null }) { MizanText("استعادة واستبدال البيانات") } },
+            dismissButton = { TextButton(onClick = { pendingRestore = null }) { MizanText("إلغاء") } }
         )
     }
 }
@@ -1093,9 +1111,9 @@ private fun decodeBankCsv(bytes: ByteArray): String {
                     val selectedLocalDate = Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate()
                     onSelect(selectedLocalDate.atStartOfDay(zone).toInstant().toEpochMilli())
                 }
-            }) { Text("اختيار") }
+            }) { MizanText("اختيار") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+        dismissButton = { TextButton(onClick = onDismiss) { MizanText("إلغاء") } }
     ) { DatePicker(state = state) }
 }
 
@@ -1108,15 +1126,15 @@ private fun defaultCategories(type: String): List<String> = if (type == "INCOME"
 @Composable private fun AddTransactionDialog(incomeCategories: List<String>, expenseCategories: List<String>, onDismiss: () -> Unit, onSave: (String, String, String, String, String, Boolean, Long) -> Unit) {
     var type by remember { mutableStateOf("EXPENSE") }; var amount by remember { mutableStateOf("") }; var category by remember { mutableStateOf("طعام") }; var categoryMenuExpanded by remember { mutableStateOf(false) }; var desc by remember { mutableStateOf("") }; var notes by remember { mutableStateOf("") }; var applyToMerchant by remember { mutableStateOf(false) }; var selectedDate by remember { mutableLongStateOf(System.currentTimeMillis()) }; var showDatePicker by remember { mutableStateOf(false) }; var showBulkConfirm by remember { mutableStateOf(false) }; var error by remember { mutableStateOf<String?>(null) }
     val categoryOptions = (defaultCategories(type) + if (type == "INCOME") incomeCategories else expenseCategories).distinct().sorted()
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("إضافة عملية") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row { FilterChip(type == "EXPENSE", { type = "EXPENSE"; if (category !in defaultCategories("EXPENSE")) category = "طعام" }, label = { Text("مصروف") }); Spacer(Modifier.width(8.dp)); FilterChip(type == "INCOME", { type = "INCOME"; if (category !in defaultCategories("INCOME")) category = "راتب" }, label = { Text("دخل") }) }
-        OutlinedButton(onClick = { showDatePicker = true }) { Text("تاريخ العملية: " + java.text.SimpleDateFormat("yyyy/MM/dd", Locale("ar")).format(Date(selectedDate))) }
-        OutlinedTextField(amount, { amount = it }, label = { Text("المبلغ") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+    AlertDialog(onDismissRequest = onDismiss, title = { MizanText("إضافة عملية") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row { FilterChip(type == "EXPENSE", { type = "EXPENSE"; if (category !in defaultCategories("EXPENSE")) category = "طعام" }, label = { MizanText("مصروف") }); Spacer(Modifier.width(8.dp)); FilterChip(type == "INCOME", { type = "INCOME"; if (category !in defaultCategories("INCOME")) category = "راتب" }, label = { MizanText("دخل") }) }
+        OutlinedButton(onClick = { showDatePicker = true }) { MizanText("تاريخ العملية: " + java.text.SimpleDateFormat("yyyy/MM/dd", MizanLanguageState.locale).format(Date(selectedDate))) }
+        OutlinedTextField(amount, { amount = it }, label = { MizanText("المبلغ") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
         Box {
             OutlinedTextField(
                 value = category,
                 onValueChange = { category = it },
-                label = { Text("التصنيف") },
+                label = { MizanText("التصنيف") },
                 singleLine = true,
                 trailingIcon = {
                     IconButton(onClick = { categoryMenuExpanded = true }) {
@@ -1133,7 +1151,7 @@ private fun defaultCategories(type: String): List<String> = if (type == "INCOME"
             ) {
                 categoryOptions.forEach { option ->
                     DropdownMenuItem(
-                        text = { Text(option) },
+                        text = { MizanText(option) },
                         onClick = {
                             category = option
                             categoryMenuExpanded = false
@@ -1142,20 +1160,20 @@ private fun defaultCategories(type: String): List<String> = if (type == "INCOME"
                 }
             }
         }
-        OutlinedTextField(desc, { desc = it }, label = { Text(if (type == "INCOME") "اسم التاجر / مصدر الدخل" else "الوصف") }, singleLine = true)
+        OutlinedTextField(desc, { desc = it }, label = { MizanText(if (type == "INCOME") "اسم التاجر / مصدر الدخل" else "الوصف") }, singleLine = true)
         if (type == "INCOME" && desc.isNotBlank()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = applyToMerchant, onCheckedChange = { applyToMerchant = it })
-                Text("تطبيق هذا التصنيف على كل الدخل السابق من هذا التاجر")
+                MizanText("تطبيق هذا التصنيف على كل الدخل السابق من هذا التاجر")
             }
         }
-        OutlinedTextField(notes, { notes = it }, label = { Text("ملاحظات") })
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    } }, confirmButton = { TextButton(onClick = { if (AmountParser.parse(amount)?.let { it > BigDecimal.ZERO } != true) error = "أدخل مبلغاً صحيحاً" else if (type == "INCOME" && applyToMerchant && desc.isNotBlank()) showBulkConfirm = true else onSave(type, amount, category.ifBlank { "أخرى" }, desc, notes, false, selectedDate) }) { Text("حفظ") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
+        OutlinedTextField(notes, { notes = it }, label = { MizanText("ملاحظات") })
+        error?.let { MizanText(it, color = MaterialTheme.colorScheme.error) }
+    } }, confirmButton = { TextButton(onClick = { if (AmountParser.parse(amount)?.let { it > BigDecimal.ZERO } != true) error = "أدخل مبلغاً صحيحاً" else if (type == "INCOME" && applyToMerchant && desc.isNotBlank()) showBulkConfirm = true else onSave(type, amount, category.ifBlank { "أخرى" }, desc, notes, false, selectedDate) }) { MizanText("حفظ") } }, dismissButton = { TextButton(onClick = onDismiss) { MizanText("إلغاء") } })
     if (showDatePicker) { MizanDatePickerDialog(initialDateMillis = selectedDate, onDismiss = { showDatePicker = false }, onSelect = { selectedDate = it; showDatePicker = false }) }
-    if (showBulkConfirm) AlertDialog(onDismissRequest = { showBulkConfirm = false }, title = { Text("تأكيد تحديث التصنيفات") }, text = { Text("سيتم تغيير تصنيف جميع عمليات الدخل السابقة والحالية المسجلة باسم هذا التاجر إلى «${category.ifBlank { "أخرى" }}». هل تريد المتابعة؟") }, confirmButton = { TextButton(onClick = { showBulkConfirm = false; onSave(type, amount, category.ifBlank { "أخرى" }, desc, notes, true, selectedDate) }) { Text("تأكيد وتحديث الكل") } }, dismissButton = { TextButton(onClick = { showBulkConfirm = false }) { Text("العودة") } })
+    if (showBulkConfirm) AlertDialog(onDismissRequest = { showBulkConfirm = false }, title = { MizanText("تأكيد تحديث التصنيفات") }, text = { MizanText("سيتم تغيير تصنيف جميع عمليات الدخل السابقة والحالية المسجلة باسم هذا التاجر إلى «${category.ifBlank { "أخرى" }}». هل تريد المتابعة؟") }, confirmButton = { TextButton(onClick = { showBulkConfirm = false; onSave(type, amount, category.ifBlank { "أخرى" }, desc, notes, true, selectedDate) }) { MizanText("تأكيد وتحديث الكل") } }, dismissButton = { TextButton(onClick = { showBulkConfirm = false }) { MizanText("العودة") } })
 }
 
 
-@Composable private fun EmptyState(title: String, body: String) { Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.Inbox, null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(40.dp)); Text(title, fontWeight = FontWeight.SemiBold); Text(body, style = MaterialTheme.typography.bodySmall) } }
-private fun money(value: BigDecimal, currency: String): String = try { NumberFormat.getNumberInstance(Locale("ar")).apply { minimumFractionDigits = 2; maximumFractionDigits = 2 }.format(value) + " " + currency } catch (_: Exception) { "$value $currency" }
+@Composable private fun EmptyState(title: String, body: String) { Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.Inbox, null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(40.dp)); MizanText(title, fontWeight = FontWeight.SemiBold); MizanText(body, style = MaterialTheme.typography.bodySmall) } }
+private fun money(value: BigDecimal, currency: String): String = try { NumberFormat.getNumberInstance(MizanLanguageState.locale).apply { minimumFractionDigits = 2; maximumFractionDigits = 2 }.format(value) + " " + currency } catch (_: Exception) { "$value $currency" }
