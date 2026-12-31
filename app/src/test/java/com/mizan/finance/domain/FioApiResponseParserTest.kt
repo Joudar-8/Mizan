@@ -22,7 +22,7 @@ class FioApiResponseParserTest {
                 "transactionList": {
                   "transaction": [
                     {
-                      "column0": {"value": "2026-12-30+01:00"},
+                      "column0": {"value": "2026-12-30+GMT"},
                       "column1": {"value": "-123.45"},
                       "column10": {"value": "Grocery shop"},
                       "column14": {"value": "CZK"},
