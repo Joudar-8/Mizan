@@ -54,12 +54,23 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     val transactions = repo.transactions.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val bankConnections = repo.bankConnections.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val pendingBankReviews = repo.pendingBankReviews.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val incomeCategories = repo.categories("INCOME").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val expenseCategories = repo.categories("EXPENSE").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     var currency by mutableStateOf("EUR"); private set
     var budget by mutableStateOf(""); private set
     var message by mutableStateOf<String?>(null); private set
     var darkMode by mutableStateOf(false); private set
     init { viewModelScope.launch { currency = repo.primaryCurrency(); budget = repo.budget(repo.monthKey(), currency)?.amount ?: ""; darkMode = repo.darkMode() } }
     fun persistDarkMode(enabled: Boolean) { darkMode = enabled; viewModelScope.launch { repo.persistDarkMode(enabled) } }
+    fun addCategory(type: String, name: String) = viewModelScope.launch {
+        runCatching { repo.addCategory(type, name) }.onSuccess { message = "تمت إضافة التصنيف" }.onFailure { message = it.message ?: "تعذرت إضافة التصنيف" }
+    }
+    fun renameCategory(id: Long, name: String) = viewModelScope.launch {
+        runCatching { repo.renameCategory(id, name) }.onSuccess { message = "تم تعديل التصنيف وتحديث العمليات المرتبطة به" }.onFailure { message = it.message ?: "تعذر تعديل التصنيف" }
+    }
+    fun archiveCategory(id: Long) = viewModelScope.launch {
+        runCatching { repo.archiveCategory(id) }.onSuccess { message = "تم إخفاء التصنيف" }.onFailure { message = it.message ?: "تعذر إخفاء التصنيف" }
+    }
     fun add(type: String, amount: String, category: String, description: String, notes: String, applyToMerchant: Boolean, dateMillis: Long) = viewModelScope.launch {
         runCatching {
             repo.add(FinanceTransaction(type = type, amount = amount.trim(), currency = currency, category = category, dateMillis = dateMillis, description = description.trim(), notes = notes))
@@ -142,6 +153,8 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     val transactions by vm.transactions.collectAsState()
     val bankConnections by vm.bankConnections.collectAsState()
     val pendingBankReviews by vm.pendingBankReviews.collectAsState()
+    val incomeCategories by vm.incomeCategories.collectAsState()
+    val expenseCategories by vm.expenseCategories.collectAsState()
     var tab by remember { mutableStateOf(0) }
     var period by remember { mutableStateOf("اليوم") }
     var showAdd by remember { mutableStateOf(false) }
@@ -162,7 +175,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
                     }
                 }
             }
-            if (showAdd) AddTransactionDialog(existingCategories = transactions.map { it.category }.distinct(), onDismiss = { showAdd = false }, onSave = { type, amount, category, desc, notes, applyAll, dateMillis -> vm.add(type, amount, category, desc, notes, applyAll, dateMillis); showAdd = false })
+            if (showAdd) AddTransactionDialog(incomeCategories = incomeCategories.map { it.name }, expenseCategories = expenseCategories.map { it.name }, existingCategories = transactions.map { it.category }.distinct(), onDismiss = { showAdd = false }, onSave = { type, amount, category, desc, notes, applyAll, dateMillis -> vm.add(type, amount, category, desc, notes, applyAll, dateMillis); showAdd = false })
             vm.message?.let { msg -> AlertDialog(onDismissRequest = vm::dismissMessage, confirmButton = { TextButton(onClick = vm::dismissMessage) { Text("حسناً") } }, text = { Text(msg) }) }
         }
     }
@@ -957,6 +970,12 @@ private fun decodeBankCsv(bytes: ByteArray): String {
 @Composable private fun SettingsScreen(vm: FinanceViewModel, dark: Boolean, onDark: (Boolean) -> Unit) {
     val context = LocalContext.current
     val ioScope = rememberCoroutineScope()
+    val incomeCategories by vm.incomeCategories.collectAsState()
+    val expenseCategories by vm.expenseCategories.collectAsState()
+    var categoryType by remember { mutableStateOf("EXPENSE") }
+    var newCategoryName by remember { mutableStateOf("") }
+    var editingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
+    var editingCategoryName by remember { mutableStateOf("") }
     var pendingRestore by remember { mutableStateOf<FinanceBackupSnapshot?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) vm.createBackup { json ->
@@ -991,6 +1010,26 @@ private fun decodeBankCsv(bytes: ByteArray): String {
         Text("ملاحظة: لا يتم تحويل العمليات المسجلة تلقائياً عند تغيير العملة. تبقى كل عملية محفوظة بعملتها الأصلية.", style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically) { Text("الوضع الداكن", Modifier.weight(1f)); Switch(dark, onDark) }
         HorizontalDivider()
+        Text("إدارة التصنيفات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("افصل تصنيفات الدخل عن المصروفات. تعديل الاسم يحدّث العمليات السابقة المرتبطة به، أما التصنيف المستخدم فلا يمكن إخفاؤه حتى لا تختفي بياناته من دون قصد.", style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = categoryType == "EXPENSE", onClick = { categoryType = "EXPENSE"; newCategoryName = "" }, label = { Text("المصروفات") })
+            FilterChip(selected = categoryType == "INCOME", onClick = { categoryType = "INCOME"; newCategoryName = "" }, label = { Text("الدخل") })
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(value = newCategoryName, onValueChange = { newCategoryName = it }, label = { Text("اسم التصنيف الجديد") }, singleLine = true, modifier = Modifier.weight(1f))
+            Button(onClick = { vm.addCategory(categoryType, newCategoryName); newCategoryName = "" }, enabled = newCategoryName.isNotBlank()) { Text("إضافة") }
+        }
+        val visibleCategories = if (categoryType == "INCOME") incomeCategories else expenseCategories
+        if (visibleCategories.isEmpty()) Text("لا توجد تصنيفات بعد.", style = MaterialTheme.typography.bodySmall)
+        visibleCategories.forEach { category ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(category.name, Modifier.weight(1f))
+                IconButton(onClick = { editingCategory = category; editingCategoryName = category.name }) { Icon(Icons.Default.Edit, contentDescription = "تعديل ${category.name}") }
+                IconButton(onClick = { vm.archiveCategory(category.id) }) { Icon(Icons.Default.VisibilityOff, contentDescription = "إخفاء ${category.name}") }
+            }
+        }
+        HorizontalDivider()
         Text("النسخ الاحتياطي والاستعادة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("يحفظ الملف معاملاتك وميزانياتك وإعداداتك وبيانات استيراد البنوك. لا يحتوي على كلمات مرور أو رموز دخول مصرفية.", style = MaterialTheme.typography.bodySmall)
         Button(onClick = { exportLauncher.launch("mizan-backup.json") }, modifier = Modifier.fillMaxWidth()) {
@@ -1005,6 +1044,15 @@ private fun decodeBankCsv(bytes: ByteArray): String {
         }
         Text("تنبيه: الاستعادة تستبدل بيانات ميزان الحالية بالكامل. احتفظ بنسخة حديثة قبل المتابعة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         Text("Mizan 1.0.0 • البيانات محفوظة محلياً على هذا الجهاز", style = MaterialTheme.typography.bodySmall)
+    }
+    editingCategory?.let { category ->
+        AlertDialog(
+            onDismissRequest = { editingCategory = null },
+            title = { Text("تعديل التصنيف") },
+            text = { OutlinedTextField(value = editingCategoryName, onValueChange = { editingCategoryName = it }, label = { Text("اسم التصنيف") }, singleLine = true) },
+            confirmButton = { TextButton(onClick = { vm.renameCategory(category.id, editingCategoryName); editingCategory = null }) { Text("حفظ") } },
+            dismissButton = { TextButton(onClick = { editingCategory = null }) { Text("إلغاء") } }
+        )
     }
     pendingRestore?.let { backup ->
         AlertDialog(
@@ -1055,9 +1103,9 @@ private fun defaultCategories(type: String): List<String> = if (type == "INCOME"
     listOf("طعام", "مواصلات", "سكن", "تسوق", "صحة", "ترفيه", "تعليم", "فواتير", "أخرى")
 }
 
-@Composable private fun AddTransactionDialog(existingCategories: List<String>, onDismiss: () -> Unit, onSave: (String, String, String, String, String, Boolean, Long) -> Unit) {
+@Composable private fun AddTransactionDialog(incomeCategories: List<String>, expenseCategories: List<String>, existingCategories: List<String>, onDismiss: () -> Unit, onSave: (String, String, String, String, String, Boolean, Long) -> Unit) {
     var type by remember { mutableStateOf("EXPENSE") }; var amount by remember { mutableStateOf("") }; var category by remember { mutableStateOf("طعام") }; var categoryMenuExpanded by remember { mutableStateOf(false) }; var desc by remember { mutableStateOf("") }; var notes by remember { mutableStateOf("") }; var applyToMerchant by remember { mutableStateOf(false) }; var selectedDate by remember { mutableLongStateOf(System.currentTimeMillis()) }; var showDatePicker by remember { mutableStateOf(false) }; var showBulkConfirm by remember { mutableStateOf(false) }; var error by remember { mutableStateOf<String?>(null) }
-    val categoryOptions = (defaultCategories(type) + existingCategories).distinct().sorted()
+    val categoryOptions = (defaultCategories(type) + (if (type == "INCOME") incomeCategories else expenseCategories) + existingCategories).distinct().sorted()
     AlertDialog(onDismissRequest = onDismiss, title = { Text("إضافة عملية") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row { FilterChip(type == "EXPENSE", { type = "EXPENSE"; if (category !in defaultCategories("EXPENSE")) category = "طعام" }, label = { Text("مصروف") }); Spacer(Modifier.width(8.dp)); FilterChip(type == "INCOME", { type = "INCOME"; if (category !in defaultCategories("INCOME")) category = "راتب" }, label = { Text("دخل") }) }
         OutlinedButton(onClick = { showDatePicker = true }) { Text("تاريخ العملية: " + java.text.SimpleDateFormat("yyyy/MM/dd", Locale("ar")).format(Date(selectedDate))) }
