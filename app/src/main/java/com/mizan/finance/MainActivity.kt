@@ -1117,9 +1117,9 @@ private fun decodeBankCsv(bytes: ByteArray): String {
 }
 
 private fun defaultCategories(type: String): List<String> = if (type == "INCOME") {
-    listOf("راتب", "عمل تجاري", "عمل حر", "استثمار", "هدية", "أخرى")
+    listOf("راتب", "عمل تجاري", "عمل حر", "استثمار", "هدية", "غير مصنف", "أخرى")
 } else {
-    listOf("طعام", "مواصلات", "سكن", "تسوق", "صحة", "ترفيه", "تعليم", "فواتير", "أخرى")
+    listOf("طعام", "مواصلات", "سكن", "تسوق", "صحة", "ترفيه", "تعليم", "فواتير", "غير مصنف", "أخرى")
 }
 
 @Composable private fun AddTransactionDialog(incomeCategories: List<String>, expenseCategories: List<String>, onDismiss: () -> Unit, onSave: (String, String, String, String, String, Boolean, Long) -> Unit) {
