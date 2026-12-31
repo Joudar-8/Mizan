@@ -973,7 +973,7 @@ private fun decodeBankCsv(bytes: ByteArray): String {
         item { BankProviderCard("البنوك الأوروبية الأخرى", "يمكن دراسة إضافتها لاحقاً عبر مزود Open Banking مرخّص بعد التحقق من التغطية والتكلفة.", "مرحلة مستقبلية") }
         item { Text("عمليات بانتظار المراجعة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         if (pendingBankReviews.isEmpty()) {
-            item { EmptyState("لا توجد عمليات معلّقة", "ستظهر هنا العمليات بعد استيرادها من مزود مصرفي. لا يوجد اتصال مباشر مفعّل حالياً.") }
+            item { EmptyState("لا توجد عمليات معلّقة", "ستظهر هنا عمليات Fio بعد المزامنة المباشرة أو استيراد CSV، وعمليات Revolut بعد استيراد CSV. راجع العمليات قبل إضافتها إلى ميزان.") }
         } else {
             items(pendingBankReviews, key = { it.transaction.id }) { review ->
                 Card(shape = RoundedCornerShape(14.dp)) {
@@ -998,7 +998,13 @@ private fun decodeBankCsv(bytes: ByteArray): String {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(account.institutionName, fontWeight = FontWeight.Bold)
                         Text(account.accountName)
-                        Text(listOf(account.accountReference, account.currency, account.connectionStatus).filter { it.isNotBlank() }.joinToString(" • "), style = MaterialTheme.typography.bodySmall)
+                        val connectionStatusLabel = when (account.connectionStatus) {
+                            "CONNECTED" -> "متصل"
+                            "DISCONNECTED" -> "غير متصل"
+                            "STATEMENT_IMPORT" -> "استيراد كشف حساب"
+                            else -> account.connectionStatus
+                        }
+                        Text(listOf(account.accountReference, account.currency, connectionStatusLabel).filter { it.isNotBlank() }.joinToString(" • "), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
