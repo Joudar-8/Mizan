@@ -23,7 +23,16 @@ class MainActivitySmokeTest {
         composeRule.onNodeWithText("التقارير").performClick()
         composeRule.onNodeWithText("التقارير والتحليل").assertIsDisplayed()
         composeRule.onNodeWithText("الرصيد الكلي لكل السنوات").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("البنوك").performClick()
+        composeRule.onNodeWithText("إضافة Token").assertIsDisplayed()
+        composeRule.onNodeWithText("جلب عمليات آخر 90 يوماً").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("الإعدادات").performClick()
         composeRule.onNodeWithText("العملة الرئيسية").assertIsDisplayed()
+        composeRule.onNodeWithText("English").performClick()
+        composeRule.onNodeWithText("Primary currency").assertIsDisplayed()
+        composeRule.onNodeWithText("App language").assertIsDisplayed()
+        composeRule.onNodeWithText("Banks").performClick()
+        composeRule.onNodeWithText("Add token").assertIsDisplayed()
+        composeRule.onNodeWithText("Fetch transactions from the last 90 days").assertIsDisplayed()
     }
 }
