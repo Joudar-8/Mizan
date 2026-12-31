@@ -80,3 +80,17 @@ data class BankReviewItem(
     @Embedded val transaction: BankImportedTransactionEntity,
     val institutionName: String
 )
+
+
+@Entity(
+    tableName = "categories",
+    indices = [Index(value = ["type", "normalizedName"], unique = true)]
+)
+data class CategoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val type: String,
+    val name: String,
+    val normalizedName: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val isArchived: Boolean = false
+)
