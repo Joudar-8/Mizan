@@ -60,6 +60,34 @@ branch 2"
     }
 
     @Test
+    fun fallsBackToStartedDateAndDebitCreditWhenCompletedDateAndAmountAreBlank() {
+        val csv = """Started Date,Completed Date,Description,Amount,Debit,Credit,Currency
+31/12/2026 10:30:00,,Salary,,,"1250,50",EUR
+
+30.12.2026 11:15,,Groceries,,45.75,,EUR
+"""
+        val result = FioCsvParser.parseDetailed(csv)
+        assertEquals(2, result.transactions.size)
+        assertEquals("INCOME", result.transactions[0].direction)
+        assertEquals("1250.5", result.transactions[0].amount)
+        assertEquals("EXPENSE", result.transactions[1].direction)
+        assertEquals("45.75", result.transactions[1].amount)
+    }
+
+    @Test
+    fun preservesOriginalCsvRowNumbersWhenBlankLinesArePresent() {
+        val csv = """Date,Description,Amount,Currency,ID
+2026-12-29,Salary,2100.00,EUR,good-1
+
+not-a-date,Invalid row,-5.00,EUR,bad-1
+2026-12-30,Coffee,-4.50,EUR,good-2
+"""
+        val result = FioCsvParser.parseDetailed(csv)
+        assertEquals(2, result.transactions.size)
+        assertEquals(listOf(4), result.skippedRows)
+    }
+
+    @Test
     fun rejectsUnclosedQuotedCsvField() {
         val csv = """Date,Amount,Currency,Transaction ID,Description
 2026-01-02,-12.50,EUR,broken,"Unclosed
@@ -96,6 +124,21 @@ not-a-date,Invalid row,-5.00,EUR,bad-1
         val result = FioCsvParser.parseDetailed(csv)
         assertEquals(2, result.transactions.size)
         assertEquals(listOf(3), result.skippedRows)
+    }
+
+
+    @Test
+    fun revolutImportKeepsOnlyCompletedRowsAndReportsPendingOrRevertedRows() {
+        val csv = """Started Date,Completed Date,Description,Amount,Currency,State,ID
+2026-12-29 08:15:00,2026-12-29 08:16:32,Salary,2100.00,EUR,COMPLETED,rev-001
+2026-12-30 11:10:00,,Pending card payment,-14.00,EUR,PENDING,rev-002
+2026-12-30 12:10:00,,Cancelled card payment,-22.00,EUR,REVERTED,rev-003
+"""
+        val result = FioCsvParser.parseDetailed(csv, completedOnly = true)
+
+        assertEquals(1, result.transactions.size)
+        assertEquals("rev-001", result.transactions.single().providerTransactionId)
+        assertEquals(listOf(3, 4), result.skippedRows)
     }
 
 }

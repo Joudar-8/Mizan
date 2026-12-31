@@ -256,7 +256,29 @@ private val englishStrings = mapOf(
     "محددة" to "selected",
     "إخفاء" to "Archive",
     "استيراد" to "Import",
-    "لا يمكن التراجع عن حذف عمليات السجل." to "Deleting ledger transactions cannot be undone."
+    "لا يمكن التراجع عن حذف عمليات السجل." to "Deleting ledger transactions cannot be undone.",
+    "ربط Fio المباشر للقراءة فقط قيد الاختبار باستخدام Token. أما Revolut فيعتمد على استيراد CSV فقط. لم يتم التحقق من اتصال Fio الفعلي حتى الآن." to "Fio read-only direct connection using a token is under testing. Revolut remains CSV-import only. A live Fio account has not yet been verified.",
+    "ربط مباشر للقراءة فقط عبر Fio API Banking Token، مع استيراد CSV كخيار احتياطي." to "Read-only direct connection through the Fio API Banking token, with CSV import as a fallback.",
+    "Token محفوظ على هذا الجهاز" to "Token saved on this device",
+    "لم تتم إضافة Token بعد" to "No token added yet",
+    "تغيير Token" to "Change token",
+    "إضافة Token" to "Add token",
+    "حذف Token" to "Delete token",
+    "تم حذف Token المحفوظ من هذا الجهاز." to "The saved token was removed from this device.",
+    "جلب عمليات آخر 90 يوماً" to "Fetch transactions from the last 90 days",
+    "إضافة Fio API Token" to "Add Fio API token",
+    "أنشئ Token في Fio Internetbanking من الإعدادات ← API، واختر صلاحية مراقبة الحساب فقط (قراءة البيانات فقط)، وليس صلاحية إرسال المدفوعات. بعد إنشائه انتظر 5 دقائق قبل استخدامه." to "Create a token in Fio Internetbanking under Settings → API. Choose account monitoring (read-only), not payment submission. Wait five minutes after creating it before use.",
+    "Fio Token — 64 حرفاً/رقماً" to "Fio token — 64 characters",
+    "يُحفظ الرمز مشفراً على هذا الجهاز ولا يدخل في النسخ الاحتياطي. لا ترسله إلى أي شخص." to "The token is encrypted on this device and excluded from backups. Never share it.",
+    "تم حفظ Token بأمان. يمكنك الآن جلب عمليات آخر 90 يوماً." to "Token saved securely. You can now fetch the last 90 days of transactions.",
+    "تعذر حفظ Token." to "Could not save token.",
+    "حفظ بأمان" to "Save securely",
+    "إلغاء" to "Cancel",
+    "لا يوجد Token محفوظ لـ Fio. أضفه أولاً." to "No Fio token is saved. Add one first.",
+    "تعذر الاتصال بـ Fio." to "Could not connect to Fio.",
+    "متصل" to "Connected",
+    "غير متصل" to "Disconnected",
+    "استيراد كشف حساب" to "Statement import"
 )
 
 object MizanLanguageState {
