@@ -34,16 +34,17 @@ Run `./gradlew testDebugUnitTest assembleDebug` on macOS/Linux, or `gradlew.bat 
 - Localized amount entry supporting decimal comma and Arabic/Persian numerals.
 - Primary currency selector: EUR, USD, IQD, GBP, CZK, HUF, PLN, SAR and AED.
 - Fio CSV statement import with duplicate detection and a review-before-import flow.
+- Initial Fio API Banking read-only token flow: on-device token entry, Android Keystore AES-GCM encryption, HTTPS GET client, request throttling, JSON parsing and review-before-import staging. This feature still requires validation against a real Fio account.
+- Revolut CSV statement import only; non-completed rows are skipped when the export includes a transaction status column.
 - Versioned JSON backup and restore for transactions, budgets, settings and bank-import data, with validation, preview and explicit replace confirmation.
 - Bank import staging prevents a bank row from being committed into the ledger more than once.
 - Offline-first operation; no sign-in and no bank passwords or PINs are requested.
 
 ## Banking status and security
-- Fio: manual CSV statement import is available. A live Fio API connection is not implemented.
-- Revolut: live Open Banking connection is not implemented.
-- Other European banks: an aggregator has not yet been selected or connected.
-- No payment initiation is implemented.
-- Bank credentials, API tokens and provider secrets must never be embedded in the Android APK or stored in plaintext in the local database. A live Open Banking release requires a secure backend and confirmation of the appropriate regulated provider/TPP arrangement.
+- Fio: CSV import is available. An initial direct read-only API Banking flow is implemented using the user's 64-character account-monitoring token. The token is encrypted with Android Keystore and is not stored in Room or included in backups. The live flow has not yet been verified against a real Fio account and must remain labelled as under test.
+- Revolut: CSV statement import only. Mizan does not request or store a Revolut token, password or login credentials.
+- Other European banks: no provider has been selected or connected. Any future aggregator-based Open Banking integration requires coverage, pricing, legal-role and security review; provider secrets must not be embedded in the APK.
+- No payment initiation is implemented. Fio requests use HTTPS GET only.
 
 ## Known limitations — work still required
 - Advanced date/category filters and richer reporting views.
