@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import org.junit.Rule
 import org.junit.Test
 
@@ -14,14 +15,14 @@ class MainActivitySmokeTest {
 
     @Test
     fun dashboardLaunchesAndMainTabsOpen() {
-        composeRule.onNodeWithText("إجمالي رصيدك").assertIsDisplayed()
+        composeRule.onNodeWithText("مرحباً بك في").assertIsDisplayed()
         composeRule.onNodeWithText("العمليات").performClick()
         composeRule.onNodeWithText("راجع دخلك ومصروفاتك وابحث وعدّل سجلاتك.").assertIsDisplayed()
         composeRule.onNodeWithText("الميزانية").performClick()
-        composeRule.onNodeWithText("الميزانية الشهرية").assertIsDisplayed()
+        composeRule.onNodeWithText("الميزانية المحددة").assertIsDisplayed()
         composeRule.onNodeWithText("التقارير").performClick()
         composeRule.onNodeWithText("التقارير والتحليل").assertIsDisplayed()
-        composeRule.onNodeWithText("دخل هذا الشهر").assertIsDisplayed()
+        composeRule.onNodeWithText("دخل هذا الشهر").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithContentDescription("الإعدادات").performClick()
         composeRule.onNodeWithText("العملة الرئيسية").assertIsDisplayed()
     }
