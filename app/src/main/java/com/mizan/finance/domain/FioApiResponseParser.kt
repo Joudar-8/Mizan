@@ -34,7 +34,7 @@ object FioApiResponseParser {
             val row = rows.getJSONObject(index)
             val id = value(row, "column22")
             val rawDate = value(row, "column0")
-            val localDate = parseMovementDate(rawDate)
+            val localDate = parseMovementDate(rawDate, zone)
                 ?: throw IllegalArgumentException("Fio transaction ${index + 1} has an invalid booking date.")
             val amount = value(row, "column1").toBigDecimalOrNull()
                 ?: throw IllegalArgumentException("Fio transaction ${index + 1} has an invalid amount.")
@@ -59,7 +59,7 @@ object FioApiResponseParser {
         return FioApiStatement(maskedReference, accountCurrency, transactions)
     }
 
-    private fun parseMovementDate(value: String): LocalDate? {
+    private fun parseMovementDate(value: String, zone: ZoneId): LocalDate? {
         // Fio JSON documents dates as yyyy-MM-dd+GMT, for example 2012-07-27+02:00.
         // Keep the bank's calendar date; the offset is metadata, not a time-of-day.
         val fioDate = Regex("""^(\d{4}-\d{2}-\d{2})(?:[+-]\d{2}:?\d{2})?$""")
