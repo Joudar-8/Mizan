@@ -56,7 +56,7 @@ jobs:
           profile: pixel_2
           target: google_apis
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -wipe-data
-          disable-animations: true
+          disable-animations: false
           script: ./gradlew connectedDebugAndroidTest --stacktrace || (adb logcat -d -t 3000; exit 1)
           emulator-boot-timeout: 900
         env:
