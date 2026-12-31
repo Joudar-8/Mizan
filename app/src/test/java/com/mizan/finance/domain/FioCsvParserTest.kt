@@ -72,4 +72,30 @@ branch 2"
         }
     }
 
+    @Test
+    fun parsesSeparateDebitAndCreditColumns() {
+        val csv = """Date,Description,Debit,Credit,Currency,Reference
+2026-12-29,Salary,,2100.00,EUR,in-1
+2026-12-30,Groceries,45.75,,EUR,out-1
+"""
+        val result = FioCsvParser.parse(csv)
+        assertEquals(2, result.size)
+        assertEquals("INCOME", result[0].direction)
+        assertEquals("2100", result[0].amount)
+        assertEquals("EXPENSE", result[1].direction)
+        assertEquals("45.75", result[1].amount)
+    }
+
+    @Test
+    fun reportsRowsThatCannotBeParsedWithoutDroppingValidRows() {
+        val csv = """Date,Description,Amount,Currency,ID
+2026-12-29,Salary,2100.00,EUR,good-1
+not-a-date,Invalid row,-5.00,EUR,bad-1
+2026-12-30,Coffee,-4.50,EUR,good-2
+"""
+        val result = FioCsvParser.parseDetailed(csv)
+        assertEquals(2, result.transactions.size)
+        assertEquals(listOf(3), result.skippedRows)
+    }
+
 }
