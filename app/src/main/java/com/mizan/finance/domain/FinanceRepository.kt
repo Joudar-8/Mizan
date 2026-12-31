@@ -39,6 +39,9 @@ class FinanceRepository(private val dao: FinanceDao) {
             "لا يمكن إخفاء تصنيف مستخدم في عمليات سابقة. غيّر تصنيف تلك العمليات أولاً."
         }
         dao.updateCategory(category.copy(isArchived = true))
+    }    suspend fun restoreCategory(id: Long) {
+        val category = dao.getCategory(id) ?: throw IllegalArgumentException("التصنيف غير موجود")
+        dao.updateCategory(category.copy(isArchived = false))
     }
     suspend fun backupSnapshot(): FinanceBackupSnapshot = dao.createBackupSnapshot()
     suspend fun restoreBackup(snapshot: FinanceBackupSnapshot) { dao.restoreBackupSnapshot(snapshot) }
