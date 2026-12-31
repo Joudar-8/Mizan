@@ -247,7 +247,7 @@ private val englishStrings = mapOf(
     "هدية" to "Gift",
     "أخرى" to "Other",
     "طعام" to "Food",
-    "مواصلات" to "Transport",
+    "مواصلات" to "Transportation",
     "سكن" to "Housing",
     "تسوق" to "Shopping",
     "صحة" to "Health",
