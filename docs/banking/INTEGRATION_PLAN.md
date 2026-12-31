@@ -30,15 +30,15 @@ Fio's API Banking access is a separate direct integration path. Revolut's produc
 
 ## Local data model now added
 
-Room schema version 2 introduces:
+Room schema version 2 introduced the bank tables (the current app schema is version 3, which also includes category management):
 - `bank_connections`: provider/institution identifiers, display metadata, masked account reference, currency, connection state, consent expiry, and last-sync timestamp. It intentionally has no token or credential columns.
 - `bank_imported_transactions`: provider transaction identifiers and normalized transaction data staged for user review.
 
 A unique index on (connection, provider transaction ID) prevents the same provider row being staged twice. Committing a staged row to the main transaction ledger is atomic and only succeeds while the staged row is still pending.
 
-## Provider adapter contract to implement next
+## Provider adapter contract and remaining work
 
-For Fio classic API Banking, implement a local Android adapter:
+The Fio classic API Banking adapter now has an initial local Android implementation. Remaining work includes:
 - securely add, validate, replace and remove the user's read-only token;
 - fetch a selected date range using `https://fioapi.fio.cz/v1/rest/periods/{token}/{from}/{to}/transactions.json`;
 - parse Fio JSON `accountStatement.info` and `transactionList`; use Fio's unique movement ID as the stable provider transaction ID;
@@ -62,6 +62,21 @@ Do not mark Fio, Revolut, or another institution as supported until:
 
 ## Current implementation status
 
-The Room persistence and import-staging foundation and Fio CSV import flow are implemented. The Fio token UI, Android Keystore token vault, HTTPS client, Fio JSON parser and live sync flow are not yet implemented. Revolut CSV import exists as a UI flow but must be validated against the user's actual export layout. No live bank connection is available yet.
+Implemented in the Android feature branch:
+- Fio token entry, replacement and removal in the app UI.
+- AES-GCM encryption backed by Android Keystore; only ciphertext is stored in app-private preferences. The token is not stored in Room or included in JSON/CSV backups.
+- Read-only HTTPS GET client for the documented Fio period endpoint. No payment endpoint or POST request is implemented.
+- Persistent per-token request throttling using a SHA-256 fingerprint, without persisting the token in the throttle store.
+- Fio JSON parser using the documented account statement structure, masking account identifiers and requiring Fio's stable movement ID.
+- Fio API rows are staged for review before the user imports them into the ledger.
+- Revolut remains CSV-only; non-final rows are excluded when a status column is present.
 
-Next: implement the Fio read-only token flow locally on Android, with token input on-device only. Do not ask the user to paste a token into ChatGPT, GitHub issues, source files or test fixtures.
+Not yet verified:
+- The Fio API flow has not yet been tested against the user's real Fio account. The UI must continue to label the connection as under test until that validation succeeds.
+- Fio CSV and Revolut CSV parsing still need confirmation against representative, redacted exports from the user. Parser unit tests do not prove compatibility with every bank export variant.
+- Multi-account Fio token management is not yet implemented; the current UI supports one saved Fio token.
+- The live Fio flow currently fetches a rolling 90-day range. A user-selectable range, last-successful-sync persistence and overlap strategy remain follow-up work.
+
+Revolut does not use a token in this product plan. Do not ask the user to provide any Fio token in ChatGPT, GitHub issues, source files or test fixtures. The user enters it only in the app on their device.
+
+Next: complete the full CI run on the integrated branch, validate the Fio connection on-device with the user's own account, and test CSV imports using redacted sample exports. Do not mark either bank integration as fully supported until the release gates above are met.
