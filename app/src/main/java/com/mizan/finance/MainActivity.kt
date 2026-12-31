@@ -57,7 +57,8 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     val bankConnections = repo.bankConnections.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val pendingBankReviews = repo.pendingBankReviews.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val incomeCategories = repo.categories("INCOME").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val expenseCategories = repo.categories("EXPENSE").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())    val archivedIncomeCategories = repo.archivedCategories("INCOME").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val expenseCategories = repo.categories("EXPENSE").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val archivedIncomeCategories = repo.archivedCategories("INCOME").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val archivedExpenseCategories = repo.archivedCategories("EXPENSE").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     var currency by mutableStateOf("EUR"); private set
     var budget by mutableStateOf(""); private set
