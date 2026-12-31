@@ -556,7 +556,7 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 MizanText(item.description.ifBlank { item.category }, fontWeight = FontWeight.SemiBold)
-                MizanText("${item.category} • ${java.text.SimpleDateFormat("yyyy/MM/dd", MizanLanguageState.locale).format(Date(item.dateMillis))}", style = MaterialTheme.typography.bodySmall)
+                MizanText("${localizeMizanText(item.category, MizanLanguageState.current)} • ${java.text.SimpleDateFormat("yyyy/MM/dd", MizanLanguageState.locale).format(Date(item.dateMillis))}", style = MaterialTheme.typography.bodySmall)
             }
             MizanText((if(item.type == "INCOME") "+" else "−") + money(AmountParser.parse(item.amount) ?: BigDecimal.ZERO, item.currency), fontWeight = FontWeight.Bold)
             if (showDelete) {
@@ -595,8 +595,9 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
                 OutlinedTextField(amount, { amount = it; error = null }, label = { MizanText("المبلغ") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                 Box {
                     OutlinedTextField(
-                        value = category,
-                        onValueChange = { category = it },
+                        value = localizeMizanText(category, MizanLanguageState.current),
+                        onValueChange = {},
+                        readOnly = true,
                         modifier = Modifier.fillMaxWidth(),
                         label = { MizanText("التصنيف") },
                         singleLine = true,
