@@ -77,6 +77,52 @@ class FinanceRepository(private val dao: FinanceDao) {
     suspend fun stageFioStatement(rows: List<ParsedFioTransaction>): Pair<Int, Int> =
         stageBankStatement("fio", "Fio banka", rows)
 
+    suspend fun stageFioApiStatement(statement: FioApiStatement): Pair<Int, Int> {
+        val institutionId = "fio-api-primary"
+        val existing = dao.findBankConnection("fio", institutionId)
+        val connectionId = if (existing == null) {
+            dao.insertBankConnection(
+                BankConnectionEntity(
+                    providerId = "fio",
+                    institutionId = institutionId,
+                    institutionName = "Fio banka",
+                    accountReference = statement.maskedAccountReference,
+                    accountName = "Fio API account",
+                    currency = statement.currency,
+                    connectionStatus = "CONNECTED",
+                    lastSyncedAt = System.currentTimeMillis()
+                )
+            )
+        } else {
+            dao.updateBankConnection(
+                existing.copy(
+                    accountReference = statement.maskedAccountReference,
+                    currency = statement.currency,
+                    connectionStatus = "CONNECTED",
+                    lastSyncedAt = System.currentTimeMillis()
+                )
+            )
+            existing.id
+        }
+        var imported = 0
+        var duplicates = 0
+        statement.transactions.forEach { row ->
+            if (stageBankTransaction(
+                    BankImportedTransactionEntity(
+                        bankConnectionId = connectionId,
+                        providerTransactionId = row.providerTransactionId,
+                        amount = row.amount,
+                        currency = row.currency,
+                        direction = row.direction,
+                        description = row.description,
+                        bookingDateMillis = row.bookingDateMillis
+                    )
+                )
+            ) imported++ else duplicates++
+        }
+        return imported to duplicates
+    }
+
     suspend fun stageRevolutStatement(rows: List<ParsedFioTransaction>): Pair<Int, Int> =
         stageBankStatement("revolut", "Revolut", rows)
 
