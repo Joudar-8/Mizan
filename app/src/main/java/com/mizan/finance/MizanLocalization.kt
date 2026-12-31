@@ -190,6 +190,8 @@ private val englishStrings = mapOf(
     "اختيار ملف للاستعادة" to "Choose a file to restore",
     "تنبيه: الاستعادة تستبدل بيانات ميزان الحالية بالكامل. احتفظ بنسخة حديثة قبل المتابعة." to "Warning: Restoring replaces all current Mizan data. Keep a recent backup before continuing.",
     "Mizan 1.0.0 • البيانات محفوظة محلياً على هذا الجهاز" to "Mizan 1.0.0 • Your data is stored locally on this device",
+    "لغة التطبيق" to "App language",
+    "العربية" to "Arabic",
     "تعديل التصنيف" to "Edit category",
     "اسم التصنيف" to "Category name",
     "حفظ" to "Save",
@@ -226,6 +228,12 @@ private val englishStrings = mapOf(
     "استيراد" to "Import",
     "لا يمكن التراجع عن حذف عمليات السجل." to "Deleting ledger transactions cannot be undone."
 )
+
+object MizanLanguageState {
+    @Volatile var current: String = "ar"
+    val locale: java.util.Locale
+        get() = if (current == "en") java.util.Locale.US else java.util.Locale("ar")
+}
 
 fun localizeMizanText(value: String, language: String): String {
     if (language != "en") return value
