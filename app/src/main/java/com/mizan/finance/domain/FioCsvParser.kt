@@ -51,7 +51,7 @@ object FioCsvParser {
         val dateIndex = column(
             "Completed Date", "Date completed", "Booking date", "Transaction date",
             "Started Date", "Date started", "Datum zaúčtování", "Datum", "Date",
-            "Value date", "Operation date", "Buchungstag", "Дата"
+            "Value date", "Operation date", "Buchungstag"
         )
         val amountIndex = column("Částka", "Objem", "Amount", "Transaction amount", "Sum", "Value")
         val debitIndex = column(
@@ -218,4 +218,4 @@ object FioCsvParser {
 
     private fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
         .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
-}}
+}
