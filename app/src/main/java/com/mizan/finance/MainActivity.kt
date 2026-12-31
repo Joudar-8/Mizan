@@ -1036,6 +1036,15 @@ private fun decodeBankCsv(bytes: ByteArray): String {
                 IconButton(onClick = { editingCategory = category; editingCategoryName = category.name }) { Icon(Icons.Default.Edit, contentDescription = "تعديل ${category.name}") }
                 IconButton(onClick = { vm.archiveCategory(category.id) }) { Icon(Icons.Default.VisibilityOff, contentDescription = "إخفاء ${category.name}") }
             }
+        }        val archivedCategories = if (categoryType == "INCOME") archivedIncomeCategories else archivedExpenseCategories
+        if (archivedCategories.isNotEmpty()) {
+            Text("التصنيفات المخفية", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            archivedCategories.forEach { category ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(category.name, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { vm.restoreCategory(category.id) }) { Text("استعادة") }
+                }
+            }
         }
         HorizontalDivider()
         Text("النسخ الاحتياطي والاستعادة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
