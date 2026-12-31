@@ -62,7 +62,7 @@ object FioApiResponseParser {
     private fun parseMovementDate(value: String): LocalDate? {
         // Fio JSON documents dates as yyyy-MM-dd+GMT, for example 2012-07-27+02:00.
         // Keep the bank's calendar date; the offset is metadata, not a time-of-day.
-        val fioDate = Regex("""^(\\d{4}-\\d{2}-\\d{2})(?:[+-]\\d{2}:?\\d{2})?$""")
+        val fioDate = Regex("""^(\d{4}-\d{2}-\d{2})(?:[+-]\d{2}:?\d{2})?$""")
             .matchEntire(value.trim())
             ?.groupValues
             ?.get(1)
