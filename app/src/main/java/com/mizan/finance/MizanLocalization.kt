@@ -88,6 +88,25 @@ private val englishStrings = mapOf(
     "مصروف" to "Expense",
     "المبلغ" to "Amount",
     "التصنيف" to "Category",
+    "إضافة Fio API Token" to "Add Fio API token",
+    "أنشئ Token في Fio Internetbanking من الإعدادات ← API، واختر صلاحية مراقبة الحساب فقط (قراءة البيانات فقط)، وليس صلاحية إرسال المدفوعات. بعد إنشائه انتظر 5 دقائق قبل استخدامه." to "Create a token in Fio Internetbanking under Settings → API. Choose account monitoring only (read-only), not payment submission. Wait 5 minutes after creating it before use.",
+    "Fio Token — 64 حرفاً/رقماً" to "Fio token — 64 characters/digits",
+    "يُحفظ الرمز مشفراً على هذا الجهاز ولا يدخل في النسخ الاحتياطي. لا ترسله إلى أي شخص." to "The token is encrypted on this device and excluded from backups. Do not share it.",
+    "حفظ بأمان" to "Save securely",
+    "تغيير Token" to "Change token",
+    "إضافة Token" to "Add token",
+    "حذف Token" to "Remove token",
+    "Token محفوظ على هذا الجهاز" to "Token saved on this device",
+    "لم تتم إضافة Token بعد" to "No token added yet",
+    "جلب عمليات آخر 90 يوماً" to "Fetch transactions from the last 90 days",
+    "تم حذف Token المحفوظ من هذا الجهاز." to "Saved token removed from this device.",
+    "تم حفظ Token بأمان. يمكنك الآن جلب عمليات آخر 90 يوماً." to "Token saved securely. You can now fetch the last 90 days of transactions.",
+    "لا يوجد Token محفوظ لـ Fio. أضفه أولاً." to "No Fio token is saved. Add one first.",
+    "تعذر الاتصال بـ Fio." to "Could not connect to Fio.",
+    "تعذر حفظ Token." to "Could not save the token.",
+    "ربط مباشر للقراءة فقط عبر Fio API Banking Token، مع استيراد CSV كخيار احتياطي." to "Read-only direct connection through the Fio API Banking token, with CSV import as a fallback.",
+    "ربط Fio المباشر للقراءة فقط قيد الاختبار باستخدام Token. أما Revolut فيعتمد على استيراد CSV فقط. لم يتم التحقق من اتصال Fio الفعلي حتى الآن." to "Fio read-only direct connection is under test using a token. Revolut remains CSV-only. A live Fio connection has not yet been verified.",
+    "صلاحية مراقبة الحساب فقط" to "Account monitoring only",
     "عرض التصنيفات" to "Show categories",
     "التصنيف" to "Category",
     "الوصف" to "Description",
@@ -269,6 +288,7 @@ fun localizeMizanText(value: String, language: String): String {
         value.startsWith("الرصيد الكلي حتى ") -> "Total balance through " + value.removePrefix("الرصيد الكلي حتى ")
         value.startsWith("تاريخ العملية: ") -> "Transaction date: " + value.removePrefix("تاريخ العملية: ")
         value.startsWith("(Fio) أُضيفت ") -> value.replace("(Fio) أُضيفت ", "Fio: ").replace(" عملية للمراجعة، والمكرر: ", " transactions staged for review; duplicates: ").replace("؛ تعذّر فهم ", "; could not parse ").replace(" صف (أرقام الصفوف: ", " rows (row numbers: ")
+        value.startsWith("Fio: تم جلب ") -> value.replace("Fio: تم جلب ", "Fio: fetched ").replace(" عملية؛ أضيفت ", " transactions; staged ").replace(" للمراجعة؛ المكرر: ", " for review; duplicates: ").replace(" للمراجعة؛ المكرر: ", " for review; duplicates: ").removeSuffix(" للمراجعة؛ المكرر: ")
         value.startsWith("(Revolut) أُضيفت ") -> value.replace("(Revolut) أُضيفت ", "Revolut: ").replace(" عملية للمراجعة، والمكرر: ", " transactions staged for review; duplicates: ").replace("؛ تعذّر فهم ", "; could not parse ").replace(" صف (أرقام الصفوف: ", " rows (row numbers: ")
         value.startsWith("تعذر قراءة كشف Fio") -> "Could not read the Fio statement"
         value.startsWith("تعذر قراءة كشف Revolut") -> "Could not read the Revolut statement"
