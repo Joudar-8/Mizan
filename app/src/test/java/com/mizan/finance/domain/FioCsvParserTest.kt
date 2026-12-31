@@ -126,4 +126,19 @@ not-a-date,Invalid row,-5.00,EUR,bad-1
         assertEquals(listOf(3), result.skippedRows)
     }
 
+
+    @Test
+    fun revolutImportKeepsOnlyCompletedRowsAndReportsPendingOrRevertedRows() {
+        val csv = """Started Date,Completed Date,Description,Amount,Currency,State,ID
+2026-12-29 08:15:00,2026-12-29 08:16:32,Salary,2100.00,EUR,COMPLETED,rev-001
+2026-12-30 11:10:00,,Pending card payment,-14.00,EUR,PENDING,rev-002
+2026-12-30 12:10:00,,Cancelled card payment,-22.00,EUR,REVERTED,rev-003
+"""
+        val result = FioCsvParser.parseDetailed(csv, completedOnly = true)
+
+        assertEquals(1, result.transactions.size)
+        assertEquals("rev-001", result.transactions.single().providerTransactionId)
+        assertEquals(listOf(3, 4), result.skippedRows)
+    }
+
 }
