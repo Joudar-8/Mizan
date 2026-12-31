@@ -57,7 +57,8 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     val bankConnections = repo.bankConnections.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val pendingBankReviews = repo.pendingBankReviews.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val incomeCategories = repo.categories("INCOME").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val expenseCategories = repo.categories("EXPENSE").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val expenseCategories = repo.categories("EXPENSE").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())    val archivedIncomeCategories = repo.archivedCategories("INCOME").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val archivedExpenseCategories = repo.archivedCategories("EXPENSE").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     var currency by mutableStateOf("EUR"); private set
     var budget by mutableStateOf(""); private set
     var message by mutableStateOf<String?>(null); private set
@@ -69,6 +70,9 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     }
     fun renameCategory(id: Long, name: String) = viewModelScope.launch {
         runCatching { repo.renameCategory(id, name) }.onSuccess { message = "تم تعديل التصنيف وتحديث العمليات المرتبطة به" }.onFailure { message = it.message ?: "تعذر تعديل التصنيف" }
+    }
+    fun restoreCategory(id: Long) = viewModelScope.launch {
+        runCatching { repo.restoreCategory(id) }.onSuccess { message = "تمت استعادة التصنيف" }.onFailure { message = it.message ?: "تعذرت استعادة التصنيف" }
     }
     fun archiveCategory(id: Long) = viewModelScope.launch {
         runCatching { repo.archiveCategory(id) }.onSuccess { message = "تم إخفاء التصنيف" }.onFailure { message = it.message ?: "تعذر إخفاء التصنيف" }
@@ -157,6 +161,8 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     val pendingBankReviews by vm.pendingBankReviews.collectAsState()
     val incomeCategories by vm.incomeCategories.collectAsState()
     val expenseCategories by vm.expenseCategories.collectAsState()
+    val archivedIncomeCategories by vm.archivedIncomeCategories.collectAsState()
+    val archivedExpenseCategories by vm.archivedExpenseCategories.collectAsState()
     var tab by remember { mutableStateOf(0) }
     var period by remember { mutableStateOf("اليوم") }
     var showAdd by remember { mutableStateOf(false) }
