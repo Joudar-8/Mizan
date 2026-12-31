@@ -5,7 +5,8 @@ import kotlinx.coroutines.flow.Flow
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter\nimport java.util.Locale
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 class FinanceRepository(private val dao: FinanceDao) {
     val transactions: Flow<List<FinanceTransaction>> = dao.observeTransactions()
