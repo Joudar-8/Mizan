@@ -72,7 +72,7 @@ object FioCsvParser {
             column("Uživatelská identifikace", "User identification", "Variable symbol")
         ).filter { it >= 0 }.distinct()
 
-        require(dateIndex >= 0 && (amountIndex >= 0 || debitIndex >= 0 || creditIndex >= 0)) {
+        require(dateIndexes.isNotEmpty() && (amountIndex >= 0 || debitIndex >= 0 || creditIndex >= 0)) {
             "تعذر التعرّف على أعمدة التاريخ والمبلغ أو المدين والدائن. تحقق من عناوين أعمدة CSV."
         }
 
