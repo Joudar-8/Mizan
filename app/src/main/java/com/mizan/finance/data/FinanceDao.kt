@@ -63,6 +63,22 @@ interface FinanceDao {
     @Delete suspend fun deleteBankConnection(item: BankConnectionEntity)
     @Query("SELECT * FROM bank_connections WHERE id = :id LIMIT 1") suspend fun getBankConnection(id: Long): BankConnectionEntity?
     @Query("SELECT * FROM bank_connections WHERE providerId = :providerId AND institutionId = :institutionId LIMIT 1") suspend fun findBankConnection(providerId: String, institutionId: String): BankConnectionEntity?
+    @Query("""
+        SELECT EXISTS(
+            SELECT 1
+            FROM bank_imported_transactions imported
+            INNER JOIN bank_connections connection ON connection.id = imported.bankConnectionId
+            WHERE connection.providerId = 'fio'
+              AND imported.providerTransactionId = :providerTransactionId
+        )
+    """)
+    suspend fun hasFioMovement(providerTransactionId: String): Boolean
+
+    @Transaction
+    suspend fun insertFioMovementIfNew(item: BankImportedTransactionEntity): Boolean {
+        if (hasFioMovement(item.providerTransactionId)) return false
+        return insertBankImportedTransaction(item) != -1L
+    }
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertBankImportedTransaction(item: BankImportedTransactionEntity): Long
     @Query("SELECT * FROM bank_imported_transactions WHERE id = :id LIMIT 1") suspend fun getBankImportedTransaction(id: Long): BankImportedTransactionEntity?
     @Query("SELECT COUNT(*) FROM bank_imported_transactions WHERE bankConnectionId = :connectionId") suspend fun countBankImportedTransactions(connectionId: Long): Int
