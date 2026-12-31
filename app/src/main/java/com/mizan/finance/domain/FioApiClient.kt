@@ -80,14 +80,15 @@ class FioApiClient(
     private suspend fun waitForTokenInterval(token: String) {
         val tokenFingerprint = MessageDigest.getInstance("SHA-256")
             .digest(token.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
-        requestMutex.withLock {
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val waitMillis = requestMutex.withLock {
             val now = System.currentTimeMillis()
             val previous = lastRequestAt[tokenFingerprint]
-            val waitMillis = previous?.let { MIN_TOKEN_INTERVAL_MS - (now - it) } ?: 0L
-            if (waitMillis > 0) delay(waitMillis)
-            lastRequestAt[tokenFingerprint] = System.currentTimeMillis()
+            val scheduledAt = maxOf(now, (previous ?: (now - MIN_TOKEN_INTERVAL_MS)) + MIN_TOKEN_INTERVAL_MS)
+            lastRequestAt[tokenFingerprint] = scheduledAt
+            scheduledAt - now
         }
+        if (waitMillis > 0) delay(waitMillis)
     }
 
     companion object {
