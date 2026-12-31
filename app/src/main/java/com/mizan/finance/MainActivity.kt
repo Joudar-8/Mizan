@@ -907,7 +907,7 @@ private fun decodeBankCsv(bytes: ByteArray): String {
             try {
                 val token = fioVault.read() ?: throw IllegalStateException("لا يوجد Token محفوظ لـ Fio. أضفه أولاً.")
                 val today = LocalDate.now()
-                val statement = fioApiClient.fetchTransactions(token, today.minusDays(30), today)
+                val statement = fioApiClient.fetchTransactions(token, today.minusDays(89), today)
                 val staged = vm.stageFioApiStatement(statement)
                 fioApiStatus = "Fio: تم جلب ${statement.transactions.size} عملية؛ أضيفت ${staged.first} للمراجعة؛ المكرر: ${staged.second}."
             } catch (error: Exception) {
@@ -953,7 +953,7 @@ private fun decodeBankCsv(bytes: ByteArray): String {
                 if (fioApiSyncing) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 else Icon(Icons.Default.Sync, null)
                 Spacer(Modifier.width(8.dp))
-                Text("جلب عمليات آخر 30 يوماً")
+                Text("جلب عمليات آخر 90 يوماً")
             }
             fioApiStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
             Button(onClick = { fioCsvPicker.launch(arrayOf("text/*", "text/csv", "application/vnd.ms-excel")) }, modifier = Modifier.fillMaxWidth()) {
@@ -1030,7 +1030,7 @@ private fun decodeBankCsv(bytes: ByteArray): String {
                             fioTokenConfigured = true
                             fioTokenInput = ""
                             showFioTokenDialog = false
-                            fioApiStatus = "تم حفظ Token بأمان. يمكنك الآن جلب عمليات آخر 30 يوماً."
+                            fioApiStatus = "تم حفظ Token بأمان. يمكنك الآن جلب عمليات آخر 90 يوماً."
                         }
                         .onFailure { fioApiStatus = it.message ?: "تعذر حفظ Token." }
                 }) { Text("حفظ بأمان") }
