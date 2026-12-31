@@ -8,6 +8,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
 import java.time.ZoneId
+import java.security.MessageDigest
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class FioApiException(message: String, val statusCode: Int? = null) : IOException(message)
 
@@ -28,6 +32,7 @@ class FioApiClient(
         require(FioTokenVault.isValidToken(token)) { "Fio API token format is invalid." }
         require(!toDate.isBefore(fromDate)) { "The end date must not be before the start date." }
 
+        waitForTokenInterval(token)
         val url = URL(
             "https://fioapi.fio.cz/v1/rest/periods/$token/$fromDate/$toDate/transactions.json"
         )
@@ -45,8 +50,11 @@ class FioApiClient(
             if (status != HttpURLConnection.HTTP_OK) {
                 val message = when (status) {
                     HttpURLConnection.HTTP_UNAUTHORIZED,
-                    HttpURLConnection.HTTP_FORBIDDEN -> "Fio rejected the token. Check that it is active and has account-monitoring permissions."
-                    HttpURLConnection.HTTP_NOT_FOUND -> "Fio could not find the requested account data. Check the token and selected date range."
+                    HttpURLConnection.HTTP_FORBIDDEN -> "Fio rejected access. Check that the token has account-monitoring permissions."
+                    HttpURLConnection.HTTP_NOT_FOUND -> "Fio could not process this request. Check the token and selected date range."
+                    HttpURLConnection.HTTP_CONFLICT -> "Fio allows only one request per token every 30 seconds. Wait briefly and try again."
+                    HttpURLConnection.HTTP_INTERNAL_ERROR -> "The Fio token is invalid, expired or inactive. Check it in Fio Internetbanking."
+                    413 -> "The selected date range contains too many transactions. Choose a shorter range."
                     422 -> "Fio requires additional authorisation for this history. Unlock older-than-90-day data in Fio Internetbanking, then try again."
                     in 500..599 -> "Fio is temporarily unavailable. Please try again later."
                     else -> "Fio request failed (HTTP $status). Check the token and date range."
@@ -69,8 +77,24 @@ class FioApiClient(
         }
     }
 
+    private suspend fun waitForTokenInterval(token: String) {
+        val tokenFingerprint = MessageDigest.getInstance("SHA-256")
+            .digest(token.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        requestMutex.withLock {
+            val now = System.currentTimeMillis()
+            val previous = lastRequestAt[tokenFingerprint]
+            val waitMillis = previous?.let { MIN_TOKEN_INTERVAL_MS - (now - it) } ?: 0L
+            if (waitMillis > 0) delay(waitMillis)
+            lastRequestAt[tokenFingerprint] = System.currentTimeMillis()
+        }
+    }
+
     companion object {
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 30_000
+        private const val MIN_TOKEN_INTERVAL_MS = 30_000L
+        private val requestMutex = Mutex()
+        private val lastRequestAt = mutableMapOf<String, Long>()
     }
 }
