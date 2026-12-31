@@ -13,6 +13,9 @@ class FinanceRepository(private val dao: FinanceDao) {
     fun categories(type: String): Flow<List<CategoryEntity>> {
         require(type in setOf("INCOME", "EXPENSE")) { "نوع التصنيف غير صحيح" }
         return dao.observeCategories(type)
+    }    fun archivedCategories(type: String): Flow<List<CategoryEntity>> {
+        require(type in setOf("INCOME", "EXPENSE")) { "نوع التصنيف غير صحيح" }
+        return dao.observeArchivedCategories(type)
     }
     suspend fun addCategory(type: String, rawName: String): Long {
         require(type in setOf("INCOME", "EXPENSE")) { "نوع التصنيف غير صحيح" }
