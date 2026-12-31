@@ -1,6 +1,7 @@
 package com.mizan.finance.domain
 
 import com.mizan.finance.data.FioTokenVault
+import com.mizan.finance.data.FioRequestThrottleStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -8,10 +9,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
 import java.time.ZoneId
-import java.security.MessageDigest
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 class FioApiException(message: String, val statusCode: Int? = null) : IOException(message)
 
@@ -22,6 +20,7 @@ class FioApiException(message: String, val statusCode: Int? = null) : IOExceptio
  */
 class FioApiClient(
     private val zone: ZoneId = ZoneId.systemDefault(),
+    private val requestThrottleStore: FioRequestThrottleStore,
     private val connectionFactory: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
 ) {
     suspend fun fetchTransactions(
@@ -78,16 +77,12 @@ class FioApiClient(
     }
 
     private suspend fun waitForTokenInterval(token: String) {
-        val tokenFingerprint = MessageDigest.getInstance("SHA-256")
-            .digest(token.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        val waitMillis = requestMutex.withLock {
-            val now = System.currentTimeMillis()
-            val previous = lastRequestAt[tokenFingerprint]
-            val scheduledAt = maxOf(now, (previous ?: (now - MIN_TOKEN_INTERVAL_MS)) + MIN_TOKEN_INTERVAL_MS)
-            lastRequestAt[tokenFingerprint] = scheduledAt
-            scheduledAt - now
-        }
+        val requestAt = requestThrottleStore.reserveNextRequest(
+            token = token,
+            nowMillis = System.currentTimeMillis(),
+            intervalMillis = MIN_TOKEN_INTERVAL_MS
+        )
+        val waitMillis = requestAt - System.currentTimeMillis()
         if (waitMillis > 0) delay(waitMillis)
     }
 
@@ -95,7 +90,5 @@ class FioApiClient(
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 30_000
         private const val MIN_TOKEN_INTERVAL_MS = 30_000L
-        private val requestMutex = Mutex()
-        private val lastRequestAt = mutableMapOf<String, Long>()
     }
 }
