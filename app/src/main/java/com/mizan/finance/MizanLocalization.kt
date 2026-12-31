@@ -263,7 +263,6 @@ fun localizeMizanText(value: String, language: String): String {
         value.startsWith("ميزانية الشهر (") -> "Monthly budget (" + value.removePrefix("ميزانية الشهر (")
         value.startsWith("الرصيد الكلي حتى ") -> "Total balance through " + value.removePrefix("الرصيد الكلي حتى ")
         value.startsWith("تاريخ العملية: ") -> "Transaction date: " + value.removePrefix("تاريخ العملية: ")
-        value.startsWith("($") -> value
         value.startsWith("(Fio) أُضيفت ") -> value.replace("(Fio) أُضيفت ", "Fio: ").replace(" عملية للمراجعة، والمكرر: ", " transactions staged for review; duplicates: ").replace("؛ تعذّر فهم ", "; could not parse ").replace(" صف (أرقام الصفوف: ", " rows (row numbers: ")
         value.startsWith("(Revolut) أُضيفت ") -> value.replace("(Revolut) أُضيفت ", "Revolut: ").replace(" عملية للمراجعة، والمكرر: ", " transactions staged for review; duplicates: ").replace("؛ تعذّر فهم ", "; could not parse ").replace(" صف (أرقام الصفوف: ", " rows (row numbers: ")
         value.startsWith("تعذر قراءة كشف Fio") -> "Could not read the Fio statement"
@@ -272,11 +271,9 @@ fun localizeMizanText(value: String, language: String): String {
         value.startsWith("تم حذف ") && value.endsWith(" عملية") -> "Deleted " + value.removePrefix("تم حذف ").removeSuffix(" عملية") + " transactions"
         value.startsWith("المعاملات: ") -> "Transactions: " + value.removePrefix("المعاملات: ")
         value.startsWith("الميزانيات: ") -> "Budgets: " + value.removePrefix("الميزانيات: ")
-        value.startsWith("الميزانيات: ") -> "Budgets: " + value.removePrefix("الميزانيات: ")
         value.startsWith("الإعدادات: ") -> "Settings: " + value.removePrefix("الإعدادات: ")
         value.startsWith("الحسابات المصرفية: ") -> "Bank accounts: " + value.removePrefix("الحسابات المصرفية: ")
         value.startsWith("عمليات الاستيراد المصرفي: ") -> "Imported bank transactions: " + value.removePrefix("عمليات الاستيراد المصرفي: ")
-        value.startsWith("تم حذف ") && value.endsWith(" عملية") -> "Deleted " + value.removePrefix("تم حذف ").removeSuffix(" عملية") + " transactions"
         value.startsWith("تم حذف ") && value.endsWith(" عملية") -> "Deleted " + value.removePrefix("تم حذف ").removeSuffix(" عملية") + " transactions"
         value.startsWith("هل تريد حذف ") -> {
             val mainQuestion = value.substringBefore(" إذا كانت هناك")
@@ -286,7 +283,6 @@ fun localizeMizanText(value: String, language: String): String {
         }
         value.startsWith("سيتم تغيير تصنيف جميع عمليات الدخل") -> "The category of all past and current income transactions recorded under this merchant will be changed to " + value.substringAfter(" إلى ") .replace("». هل تريد المتابعة؟", ". Continue?")
         value.startsWith("تعذر قراءة كشف ") -> "Could not read the " + value.removePrefix("تعذر قراءة كشف ")
-        value.startsWith("($") -> value
         else -> value
     }
 }
