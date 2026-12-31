@@ -96,7 +96,11 @@ class FinanceBackupTest {
         )
         val withBankReference = snapshot.copy(
             bankConnections = listOf(connection),
-            bankImportedTransactions = listOf(staged)
+            bankImportedTransactions = listOf(staged),
+            categories = listOf(CategoryEntity(
+                id = 401, type = "EXPENSE", name = "Food", normalizedName = "food",
+                createdAt = 1_735_689_600_000, isArchived = false
+            ))
         )
         val brokenReference = FinanceBackupCodec.encode(withBankReference)
             .replaceFirst("\"bankConnectionId\": 201", "\"bankConnectionId\": 999")
