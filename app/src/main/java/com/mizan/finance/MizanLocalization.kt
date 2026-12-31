@@ -248,7 +248,10 @@ fun localizeMizanText(value: String, language: String): String {
     return when {
         value.startsWith("صافي الحركة خلال ") -> "Net movement for " + value.removePrefix("صافي الحركة خلال ")
         value.startsWith("النتائج: ") -> "Results: " + value.removePrefix("النتائج: ")
+        Regex("^\\d+ محددة$").matches(value) -> value.removeSuffix(" محددة") + " selected"
         value.startsWith("السنة: ") -> "Year: " + value.removePrefix("السنة: ")
+        value.startsWith("مقارنة مع ") -> "Compared with " + value.removePrefix("مقارنة مع ")
+        value.contains("•  تغيير العملة") -> value.replace("•  تغيير العملة", "•  Change currency")
         value.startsWith("التاريخ: ") -> "Date: " + value.removePrefix("التاريخ: ")
         value.startsWith("العملة: ") -> "Currency: " + value.removePrefix("العملة: ")
         value.startsWith("الرصيد التراكمي حتى نهاية السنة: ") -> "Cumulative balance through year-end: " + value.substringAfter("الرصيد التراكمي حتى نهاية السنة: ")
@@ -268,6 +271,7 @@ fun localizeMizanText(value: String, language: String): String {
         value.startsWith("تعذر إنشاء ملف النسخة الاحتياطية") -> "Could not create the backup file"
         value.startsWith("تم حذف ") && value.endsWith(" عملية") -> "Deleted " + value.removePrefix("تم حذف ").removeSuffix(" عملية") + " transactions"
         value.startsWith("المعاملات: ") -> "Transactions: " + value.removePrefix("المعاملات: ")
+        value.startsWith("الميزانيات: ") -> "Budgets: " + value.removePrefix("الميزانيات: ")
         value.startsWith("الميزانيات: ") -> "Budgets: " + value.removePrefix("الميزانيات: ")
         value.startsWith("الإعدادات: ") -> "Settings: " + value.removePrefix("الإعدادات: ")
         value.startsWith("الحسابات المصرفية: ") -> "Bank accounts: " + value.removePrefix("الحسابات المصرفية: ")
