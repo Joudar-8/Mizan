@@ -118,6 +118,7 @@ private val englishStrings = mapOf(
     "صافي السنة" to "Annual net",
     "دخل السنة ناقص مصروفاتها" to "Annual income minus expenses",
     "الرصيد التراكمي حتى نهاية السنة" to "Cumulative balance through year-end",
+    "يشمل صافي السنوات السابقة والعمليات حتى نهاية السنة المحددة" to "Includes the net results of previous years and all transactions through the end of the selected year.",
     "مقارنة مع" to "Compared with",
     "دخل السنة السابقة" to "Previous year's income",
     "مصروفات السنة السابقة" to "Previous year's expenses",
@@ -273,7 +274,12 @@ fun localizeMizanText(value: String, language: String): String {
         value.startsWith("عمليات الاستيراد المصرفي: ") -> "Imported bank transactions: " + value.removePrefix("عمليات الاستيراد المصرفي: ")
         value.startsWith("تم حذف ") && value.endsWith(" عملية") -> "Deleted " + value.removePrefix("تم حذف ").removeSuffix(" عملية") + " transactions"
         value.startsWith("تم حذف ") && value.endsWith(" عملية") -> "Deleted " + value.removePrefix("تم حذف ").removeSuffix(" عملية") + " transactions"
-        value.startsWith("هل تريد حذف ") -> "Delete " + value.removePrefix("هل تريد حذف ").replace(" عملية محددة؟", " selected transactions?")
+        value.startsWith("هل تريد حذف ") -> {
+            val mainQuestion = value.substringBefore(" إذا كانت هناك")
+            val deletionTail = value.substringAfter(" إذا كانت هناك", "")
+            "Delete " + mainQuestion.removePrefix("هل تريد حذف ").replace(" عملية محددة؟", " selected transactions?") +
+                if (deletionTail.isNotBlank()) " If a transaction was imported from a bank statement, it will be removed from the ledger and returned to bank review so it can be imported again. Ledger deletions cannot be undone." else ""
+        }
         value.startsWith("سيتم تغيير تصنيف جميع عمليات الدخل") -> "The category of all past and current income transactions recorded under this merchant will be changed to " + value.substringAfter(" إلى ") .replace("». هل تريد المتابعة؟", ". Continue?")
         value.startsWith("تعذر قراءة كشف ") -> "Could not read the " + value.removePrefix("تعذر قراءة كشف ")
         value.startsWith("($") -> value
