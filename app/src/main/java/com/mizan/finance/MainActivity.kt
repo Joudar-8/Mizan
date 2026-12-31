@@ -928,7 +928,7 @@ private fun decodeBankCsv(bytes: ByteArray): String {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("حالة التكامل المصرفي", fontWeight = FontWeight.Bold)
-                    Text("هذه النسخة تجهّز قاعدة البيانات ومسار الاستيراد، لكنها لا تنشئ اتصالاً مباشراً بالبنوك بعد.")
+                    Text("ربط Fio المباشر للقراءة فقط قيد الاختبار باستخدام Token. أما Revolut فيعتمد على استيراد CSV فقط. لم يتم التحقق من اتصال Fio الفعلي حتى الآن.")
                     Text("لن نطلب منك كلمة مرور البنك أو رقم PIN داخل التطبيق.", style = MaterialTheme.typography.bodySmall)
                 }
             }
