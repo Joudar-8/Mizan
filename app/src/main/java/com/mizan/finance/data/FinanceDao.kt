@@ -27,6 +27,23 @@ interface FinanceDao {
         return deleteTransactionRows(ids)
     }
     @Query("UPDATE transactions SET category = :category WHERE type = 'INCOME' AND LOWER(TRIM(description)) = LOWER(TRIM(:merchant))") suspend fun updateIncomeCategoryForMerchant(merchant: String, category: String): Int
+
+    @Query("SELECT * FROM categories WHERE type = :type AND isArchived = 0 ORDER BY name COLLATE NOCASE")
+    fun observeCategories(type: String): Flow<List<CategoryEntity>>
+    @Query("SELECT * FROM categories ORDER BY type, name COLLATE NOCASE")
+    suspend fun backupCategories(): List<CategoryEntity>
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertCategory(item: CategoryEntity): Long
+    @Update
+    suspend fun updateCategory(item: CategoryEntity)
+    @Query("SELECT * FROM categories WHERE id = :id LIMIT 1")
+    suspend fun getCategory(id: Long): CategoryEntity?
+    @Query("SELECT COUNT(*) FROM transactions WHERE type = :type AND category = :name")
+    suspend fun countTransactionsUsingCategory(type: String, name: String): Int
+    @Query("UPDATE transactions SET category = :newName WHERE type = :type AND category = :oldName")
+    suspend fun renameTransactionsCategory(type: String, oldName: String, newName: String): Int
+    @Query("DELETE FROM categories")
+    suspend fun clearCategories()
     @Query("SELECT * FROM bank_connections ORDER BY createdAt DESC") fun observeBankConnections(): Flow<List<BankConnectionEntity>>
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertBankConnection(item: BankConnectionEntity): Long
     @Update suspend fun updateBankConnection(item: BankConnectionEntity)
@@ -67,6 +84,7 @@ interface FinanceDao {
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertBackupSettings(items: List<AppSetting>)
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertBackupBankConnections(items: List<BankConnectionEntity>)
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertBackupBankImportedTransactions(items: List<BankImportedTransactionEntity>)
+    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertBackupCategories(items: List<CategoryEntity>)
 
     @Query("DELETE FROM bank_imported_transactions") suspend fun clearBackupBankImportedTransactions()
     @Query("DELETE FROM bank_connections") suspend fun clearBackupBankConnections()
@@ -77,7 +95,7 @@ interface FinanceDao {
     @Transaction
     suspend fun createBackupSnapshot(): FinanceBackupSnapshot = FinanceBackupSnapshot(
         backupTransactions(), backupBudgets(), backupSettings(),
-        backupBankConnections(), backupBankImportedTransactions()
+        backupBankConnections(), backupBankImportedTransactions(), backupCategories()
     )
 
     @Transaction
@@ -87,11 +105,13 @@ interface FinanceDao {
         clearTransactions()
         clearBudgets()
         clearSettings()
+        if (snapshot.categories.isNotEmpty()) clearCategories()
         if (snapshot.transactions.isNotEmpty()) insertBackupTransactions(snapshot.transactions)
         if (snapshot.budgets.isNotEmpty()) insertBackupBudgets(snapshot.budgets)
         if (snapshot.settings.isNotEmpty()) insertBackupSettings(snapshot.settings)
         if (snapshot.bankConnections.isNotEmpty()) insertBackupBankConnections(snapshot.bankConnections)
         if (snapshot.bankImportedTransactions.isNotEmpty()) insertBackupBankImportedTransactions(snapshot.bankImportedTransactions)
+        if (snapshot.categories.isNotEmpty()) insertBackupCategories(snapshot.categories)
     }
 
     @Query("SELECT * FROM budgets WHERE yearMonth = :month AND currency = :currency LIMIT 1") suspend fun getBudget(month: String, currency: String): MonthlyBudget?
