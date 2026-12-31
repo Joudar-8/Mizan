@@ -13,9 +13,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MonthlyBudget::class,
         AppSetting::class,
         BankConnectionEntity::class,
-        BankImportedTransactionEntity::class
+        BankImportedTransactionEntity::class,
+        CategoryEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class MizanDatabase : RoomDatabase() {
@@ -61,12 +62,45 @@ abstract class MizanDatabase : RoomDatabase() {
             }
         }
 
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS categories (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        type TEXT NOT NULL,
+                        name TEXT NOT NULL,
+                        normalizedName TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        isArchived INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_categories_type_normalizedName ON categories(type, normalizedName)")
+                val defaults = listOf(
+                    "INCOME" to listOf("راتب", "عمل تجاري", "عمل حر", "استثمار", "هدية", "أخرى"),
+                    "EXPENSE" to listOf("طعام", "مواصلات", "سكن", "تسوق", "صحة", "ترفيه", "تعليم", "فواتير", "أخرى")
+                )
+                defaults.forEach { (type, names) ->
+                    names.forEach { name ->
+                        val escaped = name.replace("'", "''")
+                        db.execSQL("INSERT OR IGNORE INTO categories(type, name, normalizedName, createdAt, isArchived) VALUES('$type', '$escaped', '$escaped', 0, 0)")
+                    }
+                }
+                db.execSQL("""
+                    INSERT OR IGNORE INTO categories(type, name, normalizedName, createdAt, isArchived)
+                    SELECT type, TRIM(category), LOWER(TRIM(category)), 0, 0
+                    FROM transactions
+                    WHERE type IN ('INCOME', 'EXPENSE') AND TRIM(category) <> ''
+                """.trimIndent())
+            }
+        }
+
         fun get(context: Context): MizanDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(
                 context.applicationContext,
                 MizanDatabase::class.java,
                 "mizan.db"
-            ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
         }
     }
 }
