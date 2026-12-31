@@ -4,6 +4,8 @@ import com.mizan.finance.domain.FioApiResponseParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 class FioApiResponseParserTest {
@@ -47,6 +49,10 @@ class FioApiResponseParserTest {
         assertEquals("987654321", result.transactions[0].providerTransactionId)
         assertEquals("125.5", result.transactions[0].amount)
         assertEquals("INCOME", result.transactions[0].direction)
+        assertEquals(
+            LocalDate.of(2025, 1, 1),
+            Instant.ofEpochMilli(result.transactions[0].bookingDateMillis).atZone(ZoneId.of("UTC")).toLocalDate()
+        )
         assertEquals("987654322", result.transactions[1].providerTransactionId)
         assertEquals("20.25", result.transactions[1].amount)
         assertEquals("EXPENSE", result.transactions[1].direction)
