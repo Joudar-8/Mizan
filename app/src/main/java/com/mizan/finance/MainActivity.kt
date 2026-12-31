@@ -87,13 +87,17 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     private fun importBankCsv(csv: String, providerId: String) = viewModelScope.launch {
         val providerName = if (providerId == "revolut") "Revolut" else "Fio"
         runCatching {
-            val parsed = withContext(Dispatchers.Default) { FioCsvParser.parse(csv) }
-            withContext(Dispatchers.IO) {
-                if (providerId == "revolut") repo.stageRevolutStatement(parsed)
-                else repo.stageFioStatement(parsed)
+            val parseResult = withContext(Dispatchers.Default) { FioCsvParser.parseDetailed(csv) }
+            val staged = withContext(Dispatchers.IO) {
+                if (providerId == "revolut") repo.stageRevolutStatement(parseResult.transactions)
+                else repo.stageFioStatement(parseResult.transactions)
             }
+            Triple(staged.first, staged.second, parseResult.skippedRows)
         }
-            .onSuccess { (count, duplicates) -> message = "($providerName) تمت إضافة $count عملية للمراجعة، وتم تجاوز $duplicates عملية مكررة" }
+            .onSuccess { (count, duplicates, skippedRows) ->
+                val skippedText = if (skippedRows.isEmpty()) "" else "؛ تعذّر فهم ${"$"}{skippedRows.size} صف (أرقام الصفوف: ${"$"}{skippedRows.joinToString(", ")})"
+                message = "($providerName) أُضيفت $count عملية للمراجعة، والمكرر: $duplicates$skippedText"
+            }
             .onFailure { message = it.message ?: "تعذر قراءة كشف $providerName" }
     }
     fun importBankReview(id: Long) = viewModelScope.launch { runCatching { repo.importStagedBankTransaction(id) }.onSuccess { message = if (it) "تم استيراد العملية إلى سجل ميزان" else "هذه العملية لم تعد معلّقة أو سبق استيرادها" }.onFailure { message = it.message ?: "تعذر استيراد العملية" } }
