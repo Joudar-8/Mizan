@@ -177,9 +177,9 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
             LocalMizanLanguage provides language,
             androidx.compose.ui.platform.LocalLayoutDirection provides if (language == "ar") androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
         ) {
-            Scaffold(topBar = { TopAppBar(title = { MizanText("ميزان", fontWeight = FontWeight.Bold) }, actions = { IconButton(onClick = { tab = 5 }) { Icon(Icons.Default.Settings, "الإعدادات") }; IconButton(onClick = { vm.persistDarkMode(!dark) }) { Icon(Icons.Default.Brightness6, "المظهر") } }) },
+            Scaffold(topBar = { TopAppBar(title = { MizanText("ميزان", fontWeight = FontWeight.Bold) }, actions = { IconButton(onClick = { tab = 5 }) { Icon(Icons.Default.Settings, localizeMizanText("الإعدادات", language)) }; IconButton(onClick = { vm.persistDarkMode(!dark) }) { Icon(Icons.Default.Brightness6, localizeMizanText("المظهر", language)) } }) },
                 bottomBar = { NavigationBar { listOf("الرئيسية", "العمليات", "الميزانية", "التقارير", "البنوك").forEachIndexed { i, label -> NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(listOf(Icons.Default.Home, Icons.Default.ReceiptLong, Icons.Default.AccountBalanceWallet, Icons.Default.BarChart, Icons.Default.AccountBalance)[i], null) }, label = { MizanText(label) }) } } },
-                floatingActionButton = { if (tab == 0 || tab == 1) FloatingActionButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, "إضافة") } }) { padding ->
+                floatingActionButton = { if (tab == 0 || tab == 1) FloatingActionButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, localizeMizanText("إضافة", language)) } }) { padding ->
                 Box(Modifier.padding(padding).fillMaxSize()) {
                     when(tab) {
                         0 -> Dashboard(vm, transactions, period, { period = it }, { showAdd = true })
