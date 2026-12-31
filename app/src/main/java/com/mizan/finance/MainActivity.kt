@@ -869,7 +869,7 @@ private fun decodeBankCsv(bytes: ByteArray): String {
     val context = LocalContext.current
     val ioScope = rememberCoroutineScope()
     val fioVault = remember(context) { FioTokenVault(context) }
-    val fioApiClient = remember { FioApiClient() }
+    val fioApiClient = remember(context) { FioApiClient(requestThrottleStore = FioRequestThrottleStore(context)) }
     var fioTokenConfigured by remember { mutableStateOf(fioVault.hasToken()) }
     var showFioTokenDialog by remember { mutableStateOf(false) }
     var fioTokenInput by remember { mutableStateOf("") }
