@@ -174,7 +174,9 @@ class FinanceRepository(private val dao: FinanceDao) {
         require(item.amount.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } == true) { "مبلغ العملية المصرفية غير صحيح" }
         require(item.direction in setOf("INCOME", "EXPENSE")) { "اتجاه العملية غير صحيح" }
         require(item.providerTransactionId.isNotBlank()) { "معرّف العملية المصرفية مطلوب لمنع التكرار" }
-        require(dao.getBankConnection(item.bankConnectionId) != null) { "الحساب المصرفي غير موجود" }
+        val connection = dao.getBankConnection(item.bankConnectionId)
+            ?: throw IllegalArgumentException("الحساب المصرفي غير موجود")
+        if (connection.providerId == "fio" && dao.hasFioMovement(item.providerTransactionId)) return false
         return dao.insertBankImportedTransaction(item) != -1L
     }
 
