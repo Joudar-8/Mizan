@@ -38,6 +38,17 @@ interface FinanceDao {
     suspend fun updateCategory(item: CategoryEntity)
     @Query("SELECT * FROM categories WHERE id = :id LIMIT 1")
     suspend fun getCategory(id: Long): CategoryEntity?
+    @Query("SELECT * FROM categories WHERE type = :type AND normalizedName = :normalizedName LIMIT 1")
+    suspend fun findCategory(type: String, normalizedName: String): CategoryEntity?
+    @Transaction
+    suspend fun renameCategoryAndTransactions(id: Long, newName: String, normalizedName: String): Boolean {
+        val category = getCategory(id) ?: return false
+        val duplicate = findCategory(category.type, normalizedName)
+        if (duplicate != null && duplicate.id != id) return false
+        renameTransactionsCategory(category.type, category.name, newName)
+        updateCategory(category.copy(name = newName, normalizedName = normalizedName))
+        return true
+    }
     @Query("SELECT COUNT(*) FROM transactions WHERE type = :type AND category = :name")
     suspend fun countTransactionsUsingCategory(type: String, name: String): Int
     @Query("UPDATE transactions SET category = :newName WHERE type = :type AND category = :oldName")
