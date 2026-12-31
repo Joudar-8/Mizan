@@ -21,7 +21,7 @@ class FioApiResponseParserTest {
               "transaction": [
                 {
                   "column22": {"value": 987654321, "name": "ID pohybu", "id": 22},
-                  "column0": {"value": 2025-01-01+01:00, "name": "Datum", "id": 0},
+                  "column0": {"value": "2025-01-01+01:00", "name": "Datum", "id": 0},
                   "column1": {"value": 125.5, "name": "Objem", "id": 1},
                   "column14": {"value": "EUR", "name": "Měna", "id": 14},
                   "column10": {"value": "Employer", "name": "Název protiúčtu", "id": 10},
@@ -30,7 +30,7 @@ class FioApiResponseParserTest {
                 },
                 {
                   "column22": {"value": 987654322, "name": "ID pohybu", "id": 22},
-                  "column0": {"value": 2025-01-01+01:00, "name": "Datum", "id": 0},
+                  "column0": {"value": "2025-01-01+01:00", "name": "Datum", "id": 0},
                   "column1": {"value": -20.25, "name": "Objem", "id": 1},
                   "column14": {"value": "EUR", "name": "Měna", "id": 14},
                   "column10": {"value": "Supermarket", "name": "Název protiúčtu", "id": 10},
