@@ -169,4 +169,26 @@ class BankImportDaoTest {
         assertNotNull(FinanceBackupCodec.decode(backupJson))
     }
 
+    @Test
+    fun renamingCategoryUpdatesOnlyTransactionsOfItsType() = kotlinx.coroutines.runBlocking {
+        val categoryId = dao.insertCategory(CategoryEntity(type = "INCOME", name = "Salary", normalizedName = "salary"))
+        val incomeId = dao.insertTransaction(FinanceTransaction(type = "INCOME", amount = "100.00", currency = "EUR", category = "Salary", dateMillis = 1_735_689_600_000, description = "Employer"))
+        val expenseId = dao.insertTransaction(FinanceTransaction(type = "EXPENSE", amount = "30.00", currency = "EUR", category = "Salary", dateMillis = 1_735_689_600_001, description = "Refunded purchase"))
+
+        assertEquals(true, dao.renameCategoryAndTransactions(categoryId, "Employment", "employment"))
+        assertEquals("Employment", dao.getTransaction(incomeId)?.category)
+        assertEquals("Salary", dao.getTransaction(expenseId)?.category)
+        assertEquals("Employment", dao.getCategory(categoryId)?.name)
+    }
+
+    @Test
+    fun categoryRenameRejectsDuplicateNameWithoutChangingTransactions() = kotlinx.coroutines.runBlocking {
+        val firstId = dao.insertCategory(CategoryEntity(type = "EXPENSE", name = "Food", normalizedName = "food"))
+        dao.insertCategory(CategoryEntity(type = "EXPENSE", name = "Groceries", normalizedName = "groceries"))
+        val transactionId = dao.insertTransaction(FinanceTransaction(type = "EXPENSE", amount = "12.00", currency = "EUR", category = "Food", dateMillis = 1_735_689_600_000, description = "Lunch"))
+
+        assertEquals(false, dao.renameCategoryAndTransactions(firstId, "Groceries", "groceries"))
+        assertEquals("Food", dao.getTransaction(transactionId)?.category)
+        assertEquals("Food", dao.getCategory(firstId)?.name)
+    }
 }
