@@ -14,7 +14,7 @@ class MainActivitySmokeTest {
 
     @Test
     fun dashboardLaunchesAndMainTabsOpen() {
-        composeRule.onNodeWithText("إجمالي رصيدك").assertIsDisplayed()
+        composeRule.onNodeWithText("مرحباً بك في").assertIsDisplayed()
         composeRule.onNodeWithText("العمليات").performClick()
         composeRule.onNodeWithText("راجع دخلك ومصروفاتك وابحث وعدّل سجلاتك.").assertIsDisplayed()
         composeRule.onNodeWithText("الميزانية").performClick()
