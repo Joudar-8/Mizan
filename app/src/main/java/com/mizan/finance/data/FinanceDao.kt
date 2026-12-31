@@ -71,6 +71,12 @@ interface FinanceDao {
         )
     """)
     suspend fun hasFioMovement(providerTransactionId: String): Boolean
+
+    @Transaction
+    suspend fun insertFioMovementIfNew(item: BankImportedTransactionEntity): Boolean {
+        if (hasFioMovement(item.providerTransactionId)) return false
+        return insertBankImportedTransaction(item) != -1L
+    }
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertBankImportedTransaction(item: BankImportedTransactionEntity): Long
     @Query("SELECT * FROM bank_imported_transactions WHERE id = :id LIMIT 1") suspend fun getBankImportedTransaction(id: Long): BankImportedTransactionEntity?
     @Query("SELECT COUNT(*) FROM bank_imported_transactions WHERE bankConnectionId = :connectionId") suspend fun countBankImportedTransactions(connectionId: Long): Int
