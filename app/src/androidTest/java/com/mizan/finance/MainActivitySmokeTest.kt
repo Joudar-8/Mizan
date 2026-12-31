@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import org.junit.Rule
 import org.junit.Test
 
@@ -21,7 +22,7 @@ class MainActivitySmokeTest {
         composeRule.onNodeWithText("الميزانية المحددة").assertIsDisplayed()
         composeRule.onNodeWithText("التقارير").performClick()
         composeRule.onNodeWithText("التقارير والتحليل").assertIsDisplayed()
-        composeRule.onNodeWithText("دخل هذا الشهر").assertIsDisplayed()
+        composeRule.onNodeWithText("دخل هذا الشهر").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithContentDescription("الإعدادات").performClick()
         composeRule.onNodeWithText("العملة الرئيسية").assertIsDisplayed()
     }
