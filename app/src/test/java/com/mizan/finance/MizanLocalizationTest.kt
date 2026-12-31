@@ -17,6 +17,16 @@ class MizanLocalizationTest {
     }
 
     @Test
+    fun englishTranslatesBuiltInIncomeAndExpenseCategories() {
+        assertEquals("Food", localizeMizanText("طعام", "en"))
+        assertEquals("Uncategorized", localizeMizanText("غير مصنف", "en"))
+        assertEquals("Salary", localizeMizanText("راتب", "en"))
+        assertEquals("Uncategorized", localizeMizanText("غير مصنف", "en"))
+        assertEquals("Transportation", localizeMizanText("مواصلات", "en"))
+        assertEquals("Freelance", localizeMizanText("عمل حر", "en"))
+    }
+
+    @Test
     fun englishTranslatesDynamicValuesAndPreservesCustomText() {
         assertEquals("Year: 2026", localizeMizanText("السنة: 2026", "en"))
         assertEquals("Net movement for Month", localizeMizanText("صافي الحركة خلال Month", "en"))
