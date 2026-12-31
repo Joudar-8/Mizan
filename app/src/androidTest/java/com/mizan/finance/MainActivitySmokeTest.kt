@@ -33,6 +33,6 @@ class MainActivitySmokeTest {
         composeRule.onNodeWithText("App language").assertIsDisplayed()
         composeRule.onNodeWithText("Banks").performClick()
         composeRule.onNodeWithText("Add token").assertIsDisplayed()
-        composeRule.onNodeWithText("Fetch transactions from the last 90 days").assertIsDisplayed()
+        composeRule.onNodeWithText("Fetch transactions from the last 90 days").performScrollTo().assertIsDisplayed()
     }
 }
