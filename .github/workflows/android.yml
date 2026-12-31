@@ -56,6 +56,8 @@ jobs:
           disable-animations: true
           script: ./gradlew connectedDebugAndroidTest --stacktrace || (adb logcat -d -t 3000; exit 1)
           emulator-boot-timeout: 900
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
       - name: Upload Android instrumentation test reports
         if: always()
         uses: actions/upload-artifact@v4
