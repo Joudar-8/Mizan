@@ -65,6 +65,45 @@ class BankImportDaoTest {
     }
 
     @Test
+    fun sameFioMovementIsNotImportedAgainThroughOtherSource() = kotlinx.coroutines.runBlocking {
+        val csvConnectionId = dao.insertBankConnection(
+            BankConnectionEntity(
+                providerId = "fio",
+                institutionId = "fio-csv",
+                institutionName = "Fio banka",
+                accountReference = "CSV statement",
+                accountName = "CSV import",
+                currency = "EUR"
+            )
+        )
+        val apiConnectionId = dao.insertBankConnection(
+            BankConnectionEntity(
+                providerId = "fio",
+                institutionId = "fio-api-primary",
+                institutionName = "Fio banka",
+                accountReference = "••••1234",
+                accountName = "Fio API account",
+                currency = "EUR"
+            )
+        )
+        val csvRow = BankImportedTransactionEntity(
+            bankConnectionId = csvConnectionId,
+            providerTransactionId = "fio-global-movement-123",
+            amount = "18.75",
+            currency = "EUR",
+            direction = "EXPENSE",
+            description = "Card purchase",
+            bookingDateMillis = 1_735_689_600_000
+        )
+        val apiRow = csvRow.copy(bankConnectionId = apiConnectionId)
+
+        assertEquals(true, dao.insertFioMovementIfNew(csvRow))
+        assertEquals(false, dao.insertFioMovementIfNew(apiRow))
+        assertEquals(1, dao.countBankImportedTransactions(csvConnectionId))
+        assertEquals(0, dao.countBankImportedTransactions(apiConnectionId))
+    }
+
+    @Test
     fun bulkDeleteRemovesOnlySelectedTransactions() = kotlinx.coroutines.runBlocking {
         val firstIncomeId = dao.insertTransaction(
             FinanceTransaction(
