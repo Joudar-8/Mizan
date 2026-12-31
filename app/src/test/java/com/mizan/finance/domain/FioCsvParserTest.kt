@@ -60,6 +60,34 @@ branch 2"
     }
 
     @Test
+    fun fallsBackToStartedDateAndDebitCreditWhenCompletedDateAndAmountAreBlank() {
+        val csv = """Started Date,Completed Date,Description,Amount,Debit,Credit,Currency
+31/12/2026 10:30:00,,Salary,,,"1250,50",EUR
+
+30.12.2026 11:15,,Groceries,,45.75,,EUR
+"""
+        val result = FioCsvParser.parseDetailed(csv)
+        assertEquals(2, result.transactions.size)
+        assertEquals("INCOME", result.transactions[0].direction)
+        assertEquals("1250.5", result.transactions[0].amount)
+        assertEquals("EXPENSE", result.transactions[1].direction)
+        assertEquals("45.75", result.transactions[1].amount)
+    }
+
+    @Test
+    fun preservesOriginalCsvRowNumbersWhenBlankLinesArePresent() {
+        val csv = """Date,Description,Amount,Currency,ID
+2026-12-29,Salary,2100.00,EUR,good-1
+
+not-a-date,Invalid row,-5.00,EUR,bad-1
+2026-12-30,Coffee,-4.50,EUR,good-2
+"""
+        val result = FioCsvParser.parseDetailed(csv)
+        assertEquals(2, result.transactions.size)
+        assertEquals(listOf(4), result.skippedRows)
+    }
+
+    @Test
     fun rejectsUnclosedQuotedCsvField() {
         val csv = """Date,Amount,Currency,Transaction ID,Description
 2026-01-02,-12.50,EUR,broken,"Unclosed
