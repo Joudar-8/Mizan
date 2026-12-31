@@ -29,7 +29,8 @@ interface FinanceDao {
     @Query("UPDATE transactions SET category = :category WHERE type = 'INCOME' AND LOWER(TRIM(description)) = LOWER(TRIM(:merchant))") suspend fun updateIncomeCategoryForMerchant(merchant: String, category: String): Int
 
     @Query("SELECT * FROM categories WHERE type = :type AND isArchived = 0 ORDER BY name COLLATE NOCASE")
-    fun observeCategories(type: String): Flow<List<CategoryEntity>>
+    fun observeCategories(type: String): Flow<List<CategoryEntity>>    @Query("SELECT * FROM categories WHERE type = :type AND isArchived = 1 ORDER BY name COLLATE NOCASE")
+    fun observeArchivedCategories(type: String): Flow<List<CategoryEntity>>
     @Query("SELECT * FROM categories ORDER BY type, name COLLATE NOCASE")
     suspend fun backupCategories(): List<CategoryEntity>
     @Insert(onConflict = OnConflictStrategy.IGNORE)
