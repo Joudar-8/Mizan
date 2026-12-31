@@ -176,7 +176,7 @@ class FinanceRepository(private val dao: FinanceDao) {
         require(item.providerTransactionId.isNotBlank()) { "معرّف العملية المصرفية مطلوب لمنع التكرار" }
         val connection = dao.getBankConnection(item.bankConnectionId)
             ?: throw IllegalArgumentException("الحساب المصرفي غير موجود")
-        if (connection.providerId == "fio" && dao.hasFioMovement(item.providerTransactionId)) return false
+        if (connection.providerId == "fio") return dao.insertFioMovementIfNew(item)
         return dao.insertBankImportedTransaction(item) != -1L
     }
 
