@@ -6,6 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -175,7 +177,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
                     }
                 }
             }
-            if (showAdd) AddTransactionDialog(incomeCategories = incomeCategories.map { it.name }, expenseCategories = expenseCategories.map { it.name }, existingCategories = transactions.map { it.category }.distinct(), onDismiss = { showAdd = false }, onSave = { type, amount, category, desc, notes, applyAll, dateMillis -> vm.add(type, amount, category, desc, notes, applyAll, dateMillis); showAdd = false })
+            if (showAdd) AddTransactionDialog(incomeCategories = (incomeCategories.map { it.name } + transactions.filter { it.type == "INCOME" }.map { it.category }).distinct(), expenseCategories = (expenseCategories.map { it.name } + transactions.filter { it.type == "EXPENSE" }.map { it.category }).distinct(), onDismiss = { showAdd = false }, onSave = { type, amount, category, desc, notes, applyAll, dateMillis -> vm.add(type, amount, category, desc, notes, applyAll, dateMillis); showAdd = false })
             vm.message?.let { msg -> AlertDialog(onDismissRequest = vm::dismissMessage, confirmButton = { TextButton(onClick = vm::dismissMessage) { Text("حسناً") } }, text = { Text(msg) }) }
         }
     }
@@ -620,7 +622,7 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
     val budget = AmountParser.parse(vm.budget) ?: BigDecimal.ZERO
     val rawRatio = if (budget > BigDecimal.ZERO) expense.divide(budget, 6, java.math.RoundingMode.HALF_UP).toFloat().coerceAtLeast(0f) else 0f
     val ratio = rawRatio.coerceIn(0f, 1f)
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         ScreenHeading("الميزانية", "تابع حدود إنفاقك والمبلغ المتبقي خلال الشهر.")
         SummaryCard("الميزانية المحددة", if (budget > BigDecimal.ZERO) money(budget, vm.currency) else "لم تحدد ميزانية", "", MaterialTheme.colorScheme.primaryContainer)
         SummaryCard("المصروف هذا الشهر", money(expense, vm.currency), "", MaterialTheme.colorScheme.errorContainer)
@@ -1103,9 +1105,9 @@ private fun defaultCategories(type: String): List<String> = if (type == "INCOME"
     listOf("طعام", "مواصلات", "سكن", "تسوق", "صحة", "ترفيه", "تعليم", "فواتير", "أخرى")
 }
 
-@Composable private fun AddTransactionDialog(incomeCategories: List<String>, expenseCategories: List<String>, existingCategories: List<String>, onDismiss: () -> Unit, onSave: (String, String, String, String, String, Boolean, Long) -> Unit) {
+@Composable private fun AddTransactionDialog(incomeCategories: List<String>, expenseCategories: List<String>, onDismiss: () -> Unit, onSave: (String, String, String, String, String, Boolean, Long) -> Unit) {
     var type by remember { mutableStateOf("EXPENSE") }; var amount by remember { mutableStateOf("") }; var category by remember { mutableStateOf("طعام") }; var categoryMenuExpanded by remember { mutableStateOf(false) }; var desc by remember { mutableStateOf("") }; var notes by remember { mutableStateOf("") }; var applyToMerchant by remember { mutableStateOf(false) }; var selectedDate by remember { mutableLongStateOf(System.currentTimeMillis()) }; var showDatePicker by remember { mutableStateOf(false) }; var showBulkConfirm by remember { mutableStateOf(false) }; var error by remember { mutableStateOf<String?>(null) }
-    val categoryOptions = (defaultCategories(type) + (if (type == "INCOME") incomeCategories else expenseCategories) + existingCategories).distinct().sorted()
+    val categoryOptions = (defaultCategories(type) + if (type == "INCOME") incomeCategories else expenseCategories).distinct().sorted()
     AlertDialog(onDismissRequest = onDismiss, title = { Text("إضافة عملية") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row { FilterChip(type == "EXPENSE", { type = "EXPENSE"; if (category !in defaultCategories("EXPENSE")) category = "طعام" }, label = { Text("مصروف") }); Spacer(Modifier.width(8.dp)); FilterChip(type == "INCOME", { type = "INCOME"; if (category !in defaultCategories("INCOME")) category = "راتب" }, label = { Text("دخل") }) }
         OutlinedButton(onClick = { showDatePicker = true }) { Text("تاريخ العملية: " + java.text.SimpleDateFormat("yyyy/MM/dd", Locale("ar")).format(Date(selectedDate))) }
