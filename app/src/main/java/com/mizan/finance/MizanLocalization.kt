@@ -246,7 +246,12 @@ fun localizeMizanText(value: String, language: String): String {
     if (language != "en") return value
     englishStrings[value]?.let { return it }
     return when {
-        value.startsWith("صافي الحركة خلال ") -> "Net movement for " + value.removePrefix("صافي الحركة خلال ")
+        value.startsWith("صافي الحركة خلال ") -> "Net movement for " + when (value.removePrefix("صافي الحركة خلال ")) {
+            "اليوم" -> "Today"
+            "الأسبوع" -> "This week"
+            "الشهر" -> "This month"
+            else -> value.removePrefix("صافي الحركة خلال ")
+        }
         value.startsWith("النتائج: ") -> "Results: " + value.removePrefix("النتائج: ")
         Regex("^\\d+ محددة$").matches(value) -> value.removeSuffix(" محددة") + " selected"
         value.startsWith("السنة: ") -> "Year: " + value.removePrefix("السنة: ")
