@@ -238,7 +238,7 @@ private val englishStrings = mapOf(
 object MizanLanguageState {
     @Volatile var current: String = "ar"
     val locale: java.util.Locale
-        get() = if (current == "en") java.util.Locale.US else java.util.Locale("ar")
+        get() = if (current == "en") java.util.Locale.UK else java.util.Locale("ar")
 }
 
 fun localizeMizanText(value: String, language: String): String {
