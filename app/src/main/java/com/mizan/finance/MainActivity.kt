@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -36,6 +37,8 @@ import com.mizan.finance.domain.AmountParser
 import com.mizan.finance.domain.FinanceRepository
 import com.mizan.finance.domain.FinanceCalculations
 import com.mizan.finance.domain.FioCsvParser
+import com.mizan.finance.domain.FioApiClient
+import com.mizan.finance.domain.FioApiStatement
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -94,6 +97,9 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     fun saveBudget(value: String) = viewModelScope.launch { runCatching { repo.setBudget(repo.monthKey(), value, currency); budget = value }.onFailure { message = it.message } }
     fun changeCurrency(code: String) = viewModelScope.launch { repo.setPrimaryCurrency(code); currency = code; budget = repo.budget(repo.monthKey(), code)?.amount ?: "" }
     fun reportBankImportError(error: String) { message = error }
+    suspend fun stageFioApiStatement(statement: FioApiStatement): Pair<Int, Int> =
+        withContext(Dispatchers.IO) { repo.stageFioApiStatement(statement) }
+    suspend fun disconnectFioApiConnection() = withContext(Dispatchers.IO) { repo.disconnectFioApiConnection() }
     fun importFioCsv(csv: String) = importBankCsv(csv, "fio")
     fun importRevolutCsv(csv: String) = importBankCsv(csv, "revolut")
 
@@ -862,6 +868,13 @@ private fun decodeBankCsv(bytes: ByteArray): String {
 @Composable private fun BankAccountsScreen(vm: FinanceViewModel, bankConnections: List<BankConnectionEntity>, pendingBankReviews: List<BankReviewItem>) {
     val context = LocalContext.current
     val ioScope = rememberCoroutineScope()
+    val fioVault = remember(context) { FioTokenVault(context) }
+    val fioApiClient = remember { FioApiClient() }
+    var fioTokenConfigured by remember { mutableStateOf(fioVault.hasToken()) }
+    var showFioTokenDialog by remember { mutableStateOf(false) }
+    var fioTokenInput by remember { mutableStateOf("") }
+    var fioApiSyncing by remember { mutableStateOf(false) }
+    var fioApiStatus by remember { mutableStateOf<String?>(null) }
     val fioCsvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) ioScope.launch {
             runCatching {
@@ -886,6 +899,24 @@ private fun decodeBankCsv(bytes: ByteArray): String {
                 .onFailure { vm.reportBankImportError(it.message ?: "تعذر فتح ملف كشف Revolut") }
         }
     }
+    fun syncFioRecentTransactions() {
+        if (fioApiSyncing) return
+        fioApiSyncing = true
+        fioApiStatus = null
+        ioScope.launch {
+            try {
+                val token = fioVault.read() ?: throw IllegalStateException("لا يوجد Token محفوظ لـ Fio. أضفه أولاً.")
+                val today = LocalDate.now()
+                val statement = fioApiClient.fetchTransactions(token, today.minusDays(30), today)
+                val staged = vm.stageFioApiStatement(statement)
+                fioApiStatus = "Fio: تم جلب ${statement.transactions.size} عملية؛ أضيفت ${staged.first} للمراجعة؛ المكرر: ${staged.second}."
+            } catch (error: Exception) {
+                fioApiStatus = error.message ?: "تعذر الاتصال بـ Fio."
+            } finally {
+                fioApiSyncing = false
+            }
+        }
+    }
     LazyColumn(
         Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -904,7 +935,27 @@ private fun decodeBankCsv(bytes: ByteArray): String {
         }
         item { Text("البنوك ذات الأولوية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         item {
-            BankProviderCard("Fio banka", "الخطة المعتمدة: ربط مباشر عبر API Banking باستخدام Token، مع استيراد CSV كخيار احتياطي. المتاح حالياً هو استيراد CSV فقط.", "الربط المباشر قيد التطوير")
+            BankProviderCard("Fio banka", "ربط مباشر للقراءة فقط عبر Fio API Banking Token، مع استيراد CSV كخيار احتياطي.", if (fioTokenConfigured) "Token محفوظ على هذا الجهاز" else "لم تتم إضافة Token بعد")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { showFioTokenDialog = true }, modifier = Modifier.weight(1f)) {
+                    Text(if (fioTokenConfigured) "تغيير Token" else "إضافة Token")
+                }
+                if (fioTokenConfigured) {
+                    OutlinedButton(onClick = {
+                        fioVault.clear()
+                        fioTokenConfigured = false
+                        fioApiStatus = "تم حذف Token المحفوظ من هذا الجهاز."
+                        ioScope.launch { vm.disconnectFioApiConnection() }
+                    }) { Text("حذف Token") }
+                }
+            }
+            Button(onClick = { syncFioRecentTransactions() }, enabled = fioTokenConfigured && !fioApiSyncing, modifier = Modifier.fillMaxWidth()) {
+                if (fioApiSyncing) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Default.Sync, null)
+                Spacer(Modifier.width(8.dp))
+                Text("جلب عمليات آخر 30 يوماً")
+            }
+            fioApiStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
             Button(onClick = { fioCsvPicker.launch(arrayOf("text/*", "text/csv", "application/vnd.ms-excel")) }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.UploadFile, null)
                 Spacer(Modifier.width(8.dp))
@@ -952,6 +1003,40 @@ private fun decodeBankCsv(bytes: ByteArray): String {
                 }
             }
         }
+    }
+    if (showFioTokenDialog) {
+        AlertDialog(
+            onDismissRequest = { showFioTokenDialog = false; fioTokenInput = "" },
+            title = { Text("إضافة Fio API Token") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("أنشئ Token في Fio Internetbanking من الإعدادات ← API، واختر صلاحية مراقبة الحساب فقط (قراءة البيانات فقط)، وليس صلاحية إرسال المدفوعات. بعد إنشائه انتظر 5 دقائق قبل استخدامه.")
+                    OutlinedTextField(
+                        value = fioTokenInput,
+                        onValueChange = { fioTokenInput = it.filterNot(Char::isWhitespace) },
+                        label = { Text("Fio Token — 64 حرفاً/رقماً") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("يُحفظ الرمز مشفراً على هذا الجهاز ولا يدخل في النسخ الاحتياطي. لا ترسله إلى أي شخص.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching { fioVault.save(fioTokenInput) }
+                        .onSuccess {
+                            fioTokenConfigured = true
+                            fioTokenInput = ""
+                            showFioTokenDialog = false
+                            fioApiStatus = "تم حفظ Token بأمان. يمكنك الآن جلب عمليات آخر 30 يوماً."
+                        }
+                        .onFailure { fioApiStatus = it.message ?: "تعذر حفظ Token." }
+                }) { Text("حفظ بأمان") }
+            },
+            dismissButton = { TextButton(onClick = { showFioTokenDialog = false; fioTokenInput = "" }) { Text("إلغاء") } }
+        )
     }
 }
 
