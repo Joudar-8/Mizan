@@ -48,7 +48,7 @@ class DatabaseMigrationTest {
         oldDb.close()
 
         val migratedDb = Room.databaseBuilder(context, MizanDatabase::class.java, databaseName)
-            .addMigrations(MizanDatabase.MIGRATION_1_2)
+            .addMigrations(MizanDatabase.MIGRATION_1_2, MizanDatabase.MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
 
@@ -60,6 +60,9 @@ class DatabaseMigrationTest {
             assertEquals("Keep this record", transaction?.notes)
             assertEquals("900.00", dao.getBudget("2026-12", "EUR")?.amount)
             assertEquals("EUR", dao.getSetting("primary_currency")?.value)
+            val migratedCategories = dao.backupCategories()
+            assertEquals(true, migratedCategories.any { it.type == "INCOME" && it.name == "Salary" })
+            assertEquals(true, migratedCategories.any { it.type == "EXPENSE" && it.name == "طعام" })
 
             // New tables must be usable after migration as well.
             val connectionId = dao.insertBankConnection(
