@@ -1004,7 +1004,7 @@ private fun decodeBankCsv(bytes: ByteArray): String {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         ScreenHeading("الإعدادات", "خصص ميزان واحتفظ بنسخة آمنة من بياناتك.")
         Text("العملة الرئيسية", style = MaterialTheme.typography.titleMedium)
         var expanded by remember { mutableStateOf(false) }
