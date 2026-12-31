@@ -2,6 +2,7 @@ package com.mizan.finance.data
 
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
+import java.util.Locale
 
 @Dao
 interface FinanceDao {
@@ -117,13 +118,28 @@ interface FinanceDao {
         clearTransactions()
         clearBudgets()
         clearSettings()
-        if (snapshot.categories.isNotEmpty()) clearCategories()
+        clearCategories()
         if (snapshot.transactions.isNotEmpty()) insertBackupTransactions(snapshot.transactions)
         if (snapshot.budgets.isNotEmpty()) insertBackupBudgets(snapshot.budgets)
         if (snapshot.settings.isNotEmpty()) insertBackupSettings(snapshot.settings)
         if (snapshot.bankConnections.isNotEmpty()) insertBackupBankConnections(snapshot.bankConnections)
         if (snapshot.bankImportedTransactions.isNotEmpty()) insertBackupBankImportedTransactions(snapshot.bankImportedTransactions)
-        if (snapshot.categories.isNotEmpty()) insertBackupCategories(snapshot.categories)
+        if (snapshot.categories.isNotEmpty()) {
+            insertBackupCategories(snapshot.categories)
+        } else {
+            // Backward compatibility: older backup files did not contain category records.
+            val defaults = listOf(
+                "INCOME" to listOf("راتب", "عمل تجاري", "عمل حر", "استثمار", "هدية", "غير مصنف", "أخرى"),
+                "EXPENSE" to listOf("طعام", "مواصلات", "سكن", "تسوق", "صحة", "ترفيه", "تعليم", "فواتير", "غير مصنف", "أخرى")
+            )
+            val restoredCategories = defaults.flatMap { (type, names) ->
+                names.map { name -> CategoryEntity(type = type, name = name, normalizedName = name.lowercase(Locale.ROOT)) }
+            } + snapshot.transactions.map { transaction ->
+                val name = transaction.category.trim()
+                CategoryEntity(type = transaction.type, name = name, normalizedName = name.lowercase(Locale.ROOT))
+            }.filter { it.name.isNotEmpty() && it.type in setOf("INCOME", "EXPENSE") }
+            restoredCategories.distinctBy { it.type to it.normalizedName }.forEach { insertCategory(it) }
+        }
     }
 
     @Query("SELECT * FROM budgets WHERE yearMonth = :month AND currency = :currency LIMIT 1") suspend fun getBudget(month: String, currency: String): MonthlyBudget?
