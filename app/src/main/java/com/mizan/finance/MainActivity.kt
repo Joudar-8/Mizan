@@ -58,6 +58,8 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     val pendingBankReviews = repo.pendingBankReviews.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val incomeCategories = repo.categories("INCOME").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val expenseCategories = repo.categories("EXPENSE").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val archivedIncomeCategories = repo.archivedCategories("INCOME").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val archivedExpenseCategories = repo.archivedCategories("EXPENSE").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     var currency by mutableStateOf("EUR"); private set
     var budget by mutableStateOf(""); private set
     var message by mutableStateOf<String?>(null); private set
@@ -69,6 +71,9 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     }
     fun renameCategory(id: Long, name: String) = viewModelScope.launch {
         runCatching { repo.renameCategory(id, name) }.onSuccess { message = "تم تعديل التصنيف وتحديث العمليات المرتبطة به" }.onFailure { message = it.message ?: "تعذر تعديل التصنيف" }
+    }
+    fun restoreCategory(id: Long) = viewModelScope.launch {
+        runCatching { repo.restoreCategory(id) }.onSuccess { message = "تمت استعادة التصنيف" }.onFailure { message = it.message ?: "تعذرت استعادة التصنيف" }
     }
     fun archiveCategory(id: Long) = viewModelScope.launch {
         runCatching { repo.archiveCategory(id) }.onSuccess { message = "تم إخفاء التصنيف" }.onFailure { message = it.message ?: "تعذر إخفاء التصنيف" }
@@ -157,6 +162,8 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     val pendingBankReviews by vm.pendingBankReviews.collectAsState()
     val incomeCategories by vm.incomeCategories.collectAsState()
     val expenseCategories by vm.expenseCategories.collectAsState()
+    val archivedIncomeCategories by vm.archivedIncomeCategories.collectAsState()
+    val archivedExpenseCategories by vm.archivedExpenseCategories.collectAsState()
     var tab by remember { mutableStateOf(0) }
     var period by remember { mutableStateOf("اليوم") }
     var showAdd by remember { mutableStateOf(false) }
@@ -974,6 +981,8 @@ private fun decodeBankCsv(bytes: ByteArray): String {
     val ioScope = rememberCoroutineScope()
     val incomeCategories by vm.incomeCategories.collectAsState()
     val expenseCategories by vm.expenseCategories.collectAsState()
+    val archivedIncomeCategories by vm.archivedIncomeCategories.collectAsState()
+    val archivedExpenseCategories by vm.archivedExpenseCategories.collectAsState()
     var categoryType by remember { mutableStateOf("EXPENSE") }
     var newCategoryName by remember { mutableStateOf("") }
     var editingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
@@ -1029,6 +1038,16 @@ private fun decodeBankCsv(bytes: ByteArray): String {
                 Text(category.name, Modifier.weight(1f))
                 IconButton(onClick = { editingCategory = category; editingCategoryName = category.name }) { Icon(Icons.Default.Edit, contentDescription = "تعديل ${category.name}") }
                 IconButton(onClick = { vm.archiveCategory(category.id) }) { Icon(Icons.Default.VisibilityOff, contentDescription = "إخفاء ${category.name}") }
+            }
+        }
+        val archivedCategories = if (categoryType == "INCOME") archivedIncomeCategories else archivedExpenseCategories
+        if (archivedCategories.isNotEmpty()) {
+            Text("التصنيفات المخفية", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            archivedCategories.forEach { category ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(category.name, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { vm.restoreCategory(category.id) }) { Text("استعادة") }
+                }
             }
         }
         HorizontalDivider()
@@ -1100,9 +1119,9 @@ private fun decodeBankCsv(bytes: ByteArray): String {
 }
 
 private fun defaultCategories(type: String): List<String> = if (type == "INCOME") {
-    listOf("راتب", "عمل تجاري", "عمل حر", "استثمار", "هدية", "أخرى")
+    listOf("راتب", "عمل تجاري", "عمل حر", "استثمار", "هدية", "غير مصنف", "أخرى")
 } else {
-    listOf("طعام", "مواصلات", "سكن", "تسوق", "صحة", "ترفيه", "تعليم", "فواتير", "أخرى")
+    listOf("طعام", "مواصلات", "سكن", "تسوق", "صحة", "ترفيه", "تعليم", "فواتير", "غير مصنف", "أخرى")
 }
 
 @Composable private fun AddTransactionDialog(incomeCategories: List<String>, expenseCategories: List<String>, onDismiss: () -> Unit, onSave: (String, String, String, String, String, Boolean, Long) -> Unit) {

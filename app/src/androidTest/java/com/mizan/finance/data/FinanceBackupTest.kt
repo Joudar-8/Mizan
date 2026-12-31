@@ -8,6 +8,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -143,6 +145,18 @@ class FinanceBackupTest {
 
         dao.restoreBackupSnapshot(replacement)
 
-        assertEquals(replacement, dao.createBackupSnapshot())
+        val restored = dao.createBackupSnapshot()
+        assertEquals(replacement.transactions, restored.transactions)
+        assertEquals(replacement.budgets, restored.budgets)
+        assertEquals(replacement.settings, restored.settings)
+        assertEquals(replacement.bankConnections, restored.bankConnections)
+        assertEquals(replacement.bankImportedTransactions, restored.bankImportedTransactions)
+
+        // Legacy backups have no category records. Restore must rebuild defaults
+        // and preserve categories referenced by restored transactions.
+        assertTrue(restored.categories.any { it.type == "EXPENSE" && it.name == "Food" })
+        assertTrue(restored.categories.any { it.type == "INCOME" && it.name == "راتب" })
+        assertTrue(restored.categories.any { it.type == "EXPENSE" && it.name == "طعام" })
+        assertFalse(restored.categories.any { it.name == "Old" })
     }
 }

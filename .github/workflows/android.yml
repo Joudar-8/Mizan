@@ -51,13 +51,13 @@ jobs:
         timeout-minutes: 35
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: 30
           arch: x86_64
           profile: pixel_2
-          target: google_apis
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -wipe-data
+          target: default
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -wipe-data -noaudio -memory 2048 -cores 2
           disable-animations: true
-          script: ./gradlew connectedDebugAndroidTest --stacktrace || (adb logcat -d -t 3000; exit 1)
+          script: adb wait-for-device; adb shell settings put global package_verifier_enable 0; adb shell settings put global verifier_verify_adb_installs 0; adb shell settings put global package_verifier_user_consent -1; ./gradlew connectedDebugAndroidTest --stacktrace || (adb logcat -d -t 3000; exit 1)
           emulator-boot-timeout: 900
         env:
           ANDROID_I_WANT_MY_TCG: "yes"

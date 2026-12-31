@@ -13,6 +13,9 @@ class FinanceRepository(private val dao: FinanceDao) {
     fun categories(type: String): Flow<List<CategoryEntity>> {
         require(type in setOf("INCOME", "EXPENSE")) { "نوع التصنيف غير صحيح" }
         return dao.observeCategories(type)
+    }    fun archivedCategories(type: String): Flow<List<CategoryEntity>> {
+        require(type in setOf("INCOME", "EXPENSE")) { "نوع التصنيف غير صحيح" }
+        return dao.observeArchivedCategories(type)
     }
     suspend fun addCategory(type: String, rawName: String): Long {
         require(type in setOf("INCOME", "EXPENSE")) { "نوع التصنيف غير صحيح" }
@@ -39,6 +42,9 @@ class FinanceRepository(private val dao: FinanceDao) {
             "لا يمكن إخفاء تصنيف مستخدم في عمليات سابقة. غيّر تصنيف تلك العمليات أولاً."
         }
         dao.updateCategory(category.copy(isArchived = true))
+    }    suspend fun restoreCategory(id: Long) {
+        val category = dao.getCategory(id) ?: throw IllegalArgumentException("التصنيف غير موجود")
+        dao.updateCategory(category.copy(isArchived = false))
     }
     suspend fun backupSnapshot(): FinanceBackupSnapshot = dao.createBackupSnapshot()
     suspend fun restoreBackup(snapshot: FinanceBackupSnapshot) { dao.restoreBackupSnapshot(snapshot) }

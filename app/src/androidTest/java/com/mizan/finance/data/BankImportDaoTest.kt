@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -190,5 +191,47 @@ class BankImportDaoTest {
         assertEquals(false, dao.renameCategoryAndTransactions(firstId, "Groceries", "groceries"))
         assertEquals("Food", dao.getTransaction(transactionId)?.category)
         assertEquals("Food", dao.getCategory(firstId)?.name)
+    }
+    @Test
+    fun restoringLegacyBackupRebuildsCategoriesAndRemovesStaleOnes() = kotlinx.coroutines.runBlocking {
+        dao.insertCategory(CategoryEntity(type = "EXPENSE", name = "Stale category", normalizedName = "stale category"))
+        val legacySnapshot = FinanceBackupSnapshot(
+            transactions = listOf(
+                FinanceTransaction(
+                    type = "INCOME",
+                    amount = "100.00",
+                    currency = "EUR",
+                    category = "Salary",
+                    dateMillis = 1_735_689_600_000,
+                    description = "Employer"
+                )
+            ),
+            budgets = emptyList(),
+            settings = emptyList(),
+            bankConnections = emptyList(),
+            bankImportedTransactions = emptyList(),
+            categories = emptyList()
+        )
+
+        dao.restoreBackupSnapshot(legacySnapshot)
+
+        val incomeNames = dao.observeCategories("INCOME").first().map { it.name }
+        val expenseNames = dao.observeCategories("EXPENSE").first().map { it.name }
+        assertFalse("Legacy category should be rebuilt from transactions", incomeNames.isEmpty())
+        assertEquals(true, incomeNames.contains("Salary"))
+        assertEquals(true, incomeNames.contains("راتب"))
+        assertEquals(false, expenseNames.contains("Stale category"))
+        assertEquals(true, expenseNames.contains("طعام"))
+    }
+
+    @Test
+    fun archivedCategoryCanBeRestoredToActiveList() = kotlinx.coroutines.runBlocking {
+        val id = dao.insertCategory(CategoryEntity(type = "EXPENSE", name = "Travel", normalizedName = "travel"))
+        val category = dao.getCategory(id)!!
+        dao.updateCategory(category.copy(isArchived = true))
+        assertEquals(listOf(id), dao.observeArchivedCategories("EXPENSE").first().map { it.id })
+        dao.updateCategory(category.copy(isArchived = false))
+        assertEquals(listOf(id), dao.observeCategories("EXPENSE").first().map { it.id })
+        assertEquals(emptyList<Long>(), dao.observeArchivedCategories("EXPENSE").first().map { it.id })
     }
 }

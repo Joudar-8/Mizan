@@ -82,8 +82,8 @@ abstract class MizanDatabase : RoomDatabase() {
 
         private fun seedCategories(db: SupportSQLiteDatabase) {
             val defaults = listOf(
-                "INCOME" to listOf("راتب", "عمل تجاري", "عمل حر", "استثمار", "هدية", "أخرى"),
-                "EXPENSE" to listOf("طعام", "مواصلات", "سكن", "تسوق", "صحة", "ترفيه", "تعليم", "فواتير", "أخرى")
+                "INCOME" to listOf("راتب", "عمل تجاري", "عمل حر", "استثمار", "هدية", "غير مصنف", "أخرى"),
+                "EXPENSE" to listOf("طعام", "مواصلات", "سكن", "تسوق", "صحة", "ترفيه", "تعليم", "فواتير", "غير مصنف", "أخرى")
             )
             defaults.forEach { (type, names) ->
                 names.forEach { name ->
