@@ -170,9 +170,9 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
             LocalMizanLanguage provides language,
             androidx.compose.ui.platform.LocalLayoutDirection provides if (language == "ar") androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
         ) {
-            Scaffold(topBar = { TopAppBar(title = { MizanText("ميزان", fontWeight = FontWeight.Bold) }, actions = { IconButton(onClick = { tab = 5 }) { Icon(Icons.Default.Settings, "الإعدادات") }; IconButton(onClick = { vm.persistDarkMode(!dark) }) { Icon(Icons.Default.Brightness6, "المظهر") } }) },
+            Scaffold(topBar = { TopAppBar(title = { MizanText("ميزان", fontWeight = FontWeight.Bold) }, actions = { IconButton(onClick = { tab = 5 }) { Icon(Icons.Default.Settings, localizeMizanText("الإعدادات", language)) }; IconButton(onClick = { vm.persistDarkMode(!dark) }) { Icon(Icons.Default.Brightness6, localizeMizanText("المظهر", language)) } }) },
                 bottomBar = { NavigationBar { listOf("الرئيسية", "العمليات", "الميزانية", "التقارير", "البنوك").forEachIndexed { i, label -> NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(listOf(Icons.Default.Home, Icons.Default.ReceiptLong, Icons.Default.AccountBalanceWallet, Icons.Default.BarChart, Icons.Default.AccountBalance)[i], null) }, label = { MizanText(label) }) } } },
-                floatingActionButton = { if (tab == 0 || tab == 1) FloatingActionButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, "إضافة") } }) { padding ->
+                floatingActionButton = { if (tab == 0 || tab == 1) FloatingActionButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, localizeMizanText("إضافة", language)) } }) { padding ->
                 Box(Modifier.padding(padding).fillMaxSize()) {
                     when(tab) {
                         0 -> Dashboard(vm, transactions, period, { period = it }, { showAdd = true })
@@ -248,7 +248,7 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
                     MizanText("ميزان", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                    Icon(Icons.Default.AccountBalanceWallet, contentDescription = "ميزان", tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(13.dp).size(25.dp))
+                    Icon(Icons.Default.AccountBalanceWallet, contentDescription = localizeMizanText("ميزان", MizanLanguageState.current), tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(13.dp).size(25.dp))
                 }
             }
         }
@@ -421,7 +421,7 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
                     IconButton(onClick = { searchQuery = "" }) {
-                        Icon(Icons.Default.Clear, contentDescription = "مسح البحث")
+                        Icon(Icons.Default.Clear, contentDescription = localizeMizanText("مسح البحث", MizanLanguageState.current))
                     }
                 }
             },
@@ -589,7 +589,7 @@ private fun mizanColorScheme(dark: Boolean) = if (dark) {
                         singleLine = true,
                         trailingIcon = {
                             IconButton(onClick = { categoryMenuExpanded = true }) {
-                                Icon(Icons.Default.ArrowDropDown, contentDescription = "عرض التصنيفات")
+                                Icon(Icons.Default.ArrowDropDown, contentDescription = localizeMizanText("عرض التصنيفات", MizanLanguageState.current))
                             }
                         }
                     )
@@ -1045,8 +1045,8 @@ private fun decodeBankCsv(bytes: ByteArray): String {
         visibleCategories.forEach { category ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 MizanText(category.name, Modifier.weight(1f))
-                IconButton(onClick = { editingCategory = category; editingCategoryName = category.name }) { Icon(Icons.Default.Edit, contentDescription = "تعديل ${category.name}") }
-                IconButton(onClick = { vm.archiveCategory(category.id) }) { Icon(Icons.Default.VisibilityOff, contentDescription = "إخفاء ${category.name}") }
+                IconButton(onClick = { editingCategory = category; editingCategoryName = category.name }) { Icon(Icons.Default.Edit, contentDescription = localizeMizanText("تعديل", MizanLanguageState.current) + " " + category.name) }
+                IconButton(onClick = { vm.archiveCategory(category.id) }) { Icon(Icons.Default.VisibilityOff, contentDescription = localizeMizanText("إخفاء", MizanLanguageState.current) + " " + category.name) }
             }
         }
         HorizontalDivider()
