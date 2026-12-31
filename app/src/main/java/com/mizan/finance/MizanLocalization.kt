@@ -222,6 +222,11 @@ private val englishStrings = mapOf(
     "تأكيد وتحديث الكل" to "Confirm and update all",
     "العودة" to "Back",
     "عملية" to "transaction",
+    "صف" to "row",
+    "تاريخ العملية: " to "Transaction date: ",
+    "لا يمكن التراجع عن حذف عمليات السجل." to "Deleting ledger transactions cannot be undone.",
+    "إذا كانت هناك عملية مستوردة من كشف بنك، فسيتم حذفها من السجل وإعادتها إلى قائمة المراجعة البنكية؛ ويمكن استيرادها مرة أخرى." to "If this transaction came from a bank statement, it will be removed from the ledger and returned to bank review so it can be imported again.",
+    "تنبيه: وصلت إلى 80% من الميزانية." to "Warning: You have used 80% of your budget.",
     "عمليات" to "transactions",
     "محددة" to "selected",
     "إخفاء" to "Archive",
@@ -249,6 +254,17 @@ fun localizeMizanText(value: String, language: String): String {
         value.startsWith("إجمالي الدخل في ") -> "Total income in " + value.removePrefix("إجمالي الدخل في ")
         value.startsWith("إجمالي المصروفات في ") -> "Total expenses in " + value.removePrefix("إجمالي المصروفات في ")
         value.startsWith("مصروفات الشهر السابق: ") -> "Previous month's expenses: " + value.removePrefix("مصروفات الشهر السابق: ")
+        value.startsWith("استهلاك الميزانية: ") -> "Budget used: " + value.removePrefix("استهلاك الميزانية: ")
+        value.startsWith("ميزانية الشهر (") -> "Monthly budget (" + value.removePrefix("ميزانية الشهر (")
+        value.startsWith("الرصيد الكلي حتى ") -> "Total balance through " + value.removePrefix("الرصيد الكلي حتى ")
+        value.startsWith("تاريخ العملية: ") -> "Transaction date: " + value.removePrefix("تاريخ العملية: ")
+        value.startsWith("($") -> value
+        value.startsWith("(Fio) أُضيفت ") -> value.replace("(Fio) أُضيفت ", "Fio: ").replace(" عملية للمراجعة، والمكرر: ", " transactions staged for review; duplicates: ").replace("؛ تعذّر فهم ", "; could not parse ").replace(" صف (أرقام الصفوف: ", " rows (row numbers: ")
+        value.startsWith("(Revolut) أُضيفت ") -> value.replace("(Revolut) أُضيفت ", "Revolut: ").replace(" عملية للمراجعة، والمكرر: ", " transactions staged for review; duplicates: ").replace("؛ تعذّر فهم ", "; could not parse ").replace(" صف (أرقام الصفوف: ", " rows (row numbers: ")
+        value.startsWith("تعذر قراءة كشف Fio") -> "Could not read the Fio statement"
+        value.startsWith("تعذر قراءة كشف Revolut") -> "Could not read the Revolut statement"
+        value.startsWith("تعذر إنشاء ملف النسخة الاحتياطية") -> "Could not create the backup file"
+        value.startsWith("تم حذف ") && value.endsWith(" عملية") -> "Deleted " + value.removePrefix("تم حذف ").removeSuffix(" عملية") + " transactions"
         value.startsWith("المعاملات: ") -> "Transactions: " + value.removePrefix("المعاملات: ")
         value.startsWith("الميزانيات: ") -> "Budgets: " + value.removePrefix("الميزانيات: ")
         value.startsWith("الإعدادات: ") -> "Settings: " + value.removePrefix("الإعدادات: ")
