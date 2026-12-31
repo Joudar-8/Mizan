@@ -55,7 +55,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           target: default
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -wipe-data -noaudio -memory 2048 -cores 2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -wipe-data -noaudio -memory 3072 -cores 2
           disable-animations: true
           script: adb wait-for-device; adb shell settings put global package_verifier_enable 0; adb shell settings put global verifier_verify_adb_installs 0; adb shell settings put global package_verifier_user_consent -1; ./gradlew connectedDebugAndroidTest --stacktrace || (adb logcat -d -t 3000; exit 1)
           emulator-boot-timeout: 900
