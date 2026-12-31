@@ -18,7 +18,7 @@ class MainActivitySmokeTest {
         composeRule.onNodeWithText("العمليات").performClick()
         composeRule.onNodeWithText("راجع دخلك ومصروفاتك وابحث وعدّل سجلاتك.").assertIsDisplayed()
         composeRule.onNodeWithText("الميزانية").performClick()
-        composeRule.onNodeWithText("الميزانية الشهرية").assertIsDisplayed()
+        composeRule.onNodeWithText("الميزانية المحددة").assertIsDisplayed()
         composeRule.onNodeWithText("التقارير").performClick()
         composeRule.onNodeWithText("التقارير والتحليل").assertIsDisplayed()
         composeRule.onNodeWithText("دخل هذا الشهر").assertIsDisplayed()
