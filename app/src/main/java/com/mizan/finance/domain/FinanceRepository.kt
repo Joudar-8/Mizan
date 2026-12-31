@@ -5,10 +5,40 @@ import kotlinx.coroutines.flow.Flow
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatter\nimport java.util.Locale
 
 class FinanceRepository(private val dao: FinanceDao) {
     val transactions: Flow<List<FinanceTransaction>> = dao.observeTransactions()
+    fun categories(type: String): Flow<List<CategoryEntity>> {
+        require(type in setOf("INCOME", "EXPENSE")) { "نوع التصنيف غير صحيح" }
+        return dao.observeCategories(type)
+    }
+    suspend fun addCategory(type: String, rawName: String): Long {
+        require(type in setOf("INCOME", "EXPENSE")) { "نوع التصنيف غير صحيح" }
+        val name = rawName.trim()
+        require(name.isNotEmpty()) { "اسم التصنيف مطلوب" }
+        require(name.length <= 40) { "اسم التصنيف طويل جداً (الحد 40 حرفاً)" }
+        val normalized = name.lowercase(Locale.ROOT)
+        require(dao.findCategory(type, normalized) == null) { "هذا التصنيف موجود بالفعل" }
+        val id = dao.insertCategory(CategoryEntity(type = type, name = name, normalizedName = normalized))
+        require(id != -1L) { "تعذر إضافة التصنيف لأنه موجود بالفعل" }
+        return id
+    }
+    suspend fun renameCategory(id: Long, rawName: String) {
+        val name = rawName.trim()
+        require(name.isNotEmpty()) { "اسم التصنيف مطلوب" }
+        require(name.length <= 40) { "اسم التصنيف طويل جداً (الحد 40 حرفاً)" }
+        require(dao.renameCategoryAndTransactions(id, name, name.lowercase(Locale.ROOT))) {
+            "التصنيف غير موجود أو يوجد تصنيف آخر بالاسم نفسه"
+        }
+    }
+    suspend fun archiveCategory(id: Long) {
+        val category = dao.getCategory(id) ?: throw IllegalArgumentException("التصنيف غير موجود")
+        require(dao.countTransactionsUsingCategory(category.type, category.name) == 0) {
+            "لا يمكن إخفاء تصنيف مستخدم في عمليات سابقة. غيّر تصنيف تلك العمليات أولاً."
+        }
+        dao.updateCategory(category.copy(isArchived = true))
+    }
     suspend fun backupSnapshot(): FinanceBackupSnapshot = dao.createBackupSnapshot()
     suspend fun restoreBackup(snapshot: FinanceBackupSnapshot) { dao.restoreBackupSnapshot(snapshot) }
     suspend fun add(item: FinanceTransaction) {
