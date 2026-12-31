@@ -106,7 +106,7 @@ class FinanceViewModel(private val repo: FinanceRepository) : ViewModel() {
     private fun importBankCsv(csv: String, providerId: String) = viewModelScope.launch {
         val providerName = if (providerId == "revolut") "Revolut" else "Fio"
         runCatching {
-            val parseResult = withContext(Dispatchers.Default) { FioCsvParser.parseDetailed(csv) }
+            val parseResult = withContext(Dispatchers.Default) { FioCsvParser.parseDetailed(csv, completedOnly = providerId == "revolut") }
             val staged = withContext(Dispatchers.IO) {
                 if (providerId == "revolut") repo.stageRevolutStatement(parseResult.transactions)
                 else repo.stageFioStatement(parseResult.transactions)
