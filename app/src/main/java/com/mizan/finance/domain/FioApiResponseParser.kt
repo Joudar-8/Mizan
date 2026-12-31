@@ -3,6 +3,7 @@ package com.mizan.finance.domain
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 data class FioApiStatement(
@@ -32,7 +33,8 @@ object FioApiResponseParser {
         for (index in 0 until rows.length()) {
             val row = rows.getJSONObject(index)
             val id = value(row, "column22")
-            val dateMillis = value(row, "column0").toLongOrNull()
+            val rawDate = value(row, "column0")
+            val localDate = parseMovementDate(rawDate)
                 ?: throw IllegalArgumentException("Fio transaction ${index + 1} has an invalid booking date.")
             val amount = value(row, "column1").toBigDecimalOrNull()
                 ?: throw IllegalArgumentException("Fio transaction ${index + 1} has an invalid amount.")
@@ -43,7 +45,6 @@ object FioApiResponseParser {
                 .distinct()
                 .joinToString(" • ")
                 .ifBlank { "Fio bank transaction" }
-            val localDate = Instant.ofEpochMilli(dateMillis).atZone(zone).toLocalDate()
             val localDateMillis = localDate.atStartOfDay(zone).toInstant().toEpochMilli()
             require(id.isNotBlank()) { "Fio transaction ${index + 1} has no unique movement ID." }
             transactions += ParsedFioTransaction(
@@ -56,6 +57,21 @@ object FioApiResponseParser {
             )
         }
         return FioApiStatement(maskedReference, accountCurrency, transactions)
+    }
+
+    private fun parseMovementDate(value: String): LocalDate? {
+        // Fio JSON documents dates as yyyy-MM-dd+GMT, for example 2012-07-27+02:00.
+        // Keep the bank's calendar date; the offset is metadata, not a time-of-day.
+        val fioDate = Regex("""^(\\d{4}-\\d{2}-\\d{2})(?:[+-]\\d{2}:?\\d{2})?$""")
+            .matchEntire(value.trim())
+            ?.groupValues
+            ?.get(1)
+        if (fioDate != null) return runCatching { LocalDate.parse(fioDate) }.getOrNull()
+
+        // Accept epoch milliseconds as a defensive compatibility fallback for test/export variants.
+        return value.toLongOrNull()?.let { millis ->
+            runCatching { Instant.ofEpochMilli(millis).atZone(zone).toLocalDate() }.getOrNull()
+        }
     }
 
     private fun value(row: JSONObject, column: String): String = valueOrNull(row, column) ?: ""
