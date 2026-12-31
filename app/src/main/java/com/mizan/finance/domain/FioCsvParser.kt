@@ -36,23 +36,27 @@ object FioCsvParser {
     fun parse(csv: String, defaultCurrency: String = "EUR"): List<ParsedFioTransaction> =
         parseDetailed(csv, defaultCurrency).transactions
 
-    fun parseDetailed(csv: String, defaultCurrency: String = "EUR"): CsvImportParseResult {
+    fun parseDetailed(
+        csv: String,
+        defaultCurrency: String = "EUR",
+        completedOnly: Boolean = false
+    ): CsvImportParseResult {
         require(csv.isNotBlank()) { "ملف CSV فارغ" }
         require(defaultCurrency.matches(Regex("[A-Z]{3}"))) { "رمز العملة الافتراضية غير صالح" }
         val content = csv.removePrefix("\uFEFF")
         val firstLine = content.substringBefore('\n').trimEnd('\r')
         val delimiter = detectDelimiter(firstLine)
-        val records = parseCsvRecords(content, delimiter).filter { record -> record.any { it.isNotBlank() } }
+        val records = parseCsvRecords(content, delimiter)
         require(records.size >= 2) { "لا يحتوي الملف على عمليات مصرفية" }
         val header = records.first().map(::normalize)
         fun column(vararg aliases: String): Int =
             aliases.asSequence().map(::normalize).map { alias -> header.indexOf(alias) }.firstOrNull { it >= 0 } ?: -1
 
-        val dateIndex = column(
-            "Completed Date", "Date completed", "Booking date", "Transaction date",
-            "Started Date", "Date started", "Datum zaúčtování", "Datum", "Date",
-            "Value date", "Operation date", "Buchungstag"
-        )
+        val dateIndexes = listOf(
+            column("Completed Date", "Date completed"),
+            column("Started Date", "Date started"),
+            column("Booking date", "Transaction date", "Datum zaúčtování", "Datum", "Date", "Value date", "Operation date", "Buchungstag")
+        ).filter { it >= 0 }.distinct()
         val amountIndex = column("Částka", "Objem", "Amount", "Transaction amount", "Sum", "Value")
         val debitIndex = column(
             "Debit", "Withdrawal", "Money out", "Paid out", "Outgoing", "Expense",
@@ -63,6 +67,7 @@ object FioCsvParser {
             "Příjem", "Příchozí platba", "Haben", "Crédit"
         )
         val currencyIndex = column("Měna", "Currency", "Currency code")
+        val statusIndex = if (completedOnly) column("State", "Transaction status", "Status") else -1
         val idIndex = column("ID pohybu", "ID transakce", "Transaction ID", "Movement ID", "ID", "Reference")
         val descriptionIndexes = listOf(
             column("Název protiúčtu", "Counterparty name", "Partner name", "Payee", "Payer"),
@@ -72,7 +77,7 @@ object FioCsvParser {
             column("Uživatelská identifikace", "User identification", "Variable symbol")
         ).filter { it >= 0 }.distinct()
 
-        require(dateIndex >= 0 && (amountIndex >= 0 || debitIndex >= 0 || creditIndex >= 0)) {
+        require(dateIndexes.isNotEmpty() && (amountIndex >= 0 || debitIndex >= 0 || creditIndex >= 0)) {
             "تعذر التعرّف على أعمدة التاريخ والمبلغ أو المدين والدائن. تحقق من عناوين أعمدة CSV."
         }
 
@@ -81,12 +86,19 @@ object FioCsvParser {
         records.drop(1).forEachIndexed { index, cells ->
             val rowNumber = index + 2
             if (cells.all { it.isBlank() }) return@forEachIndexed
+            if (completedOnly && statusIndex >= 0) {
+                val state = cells.getOrNull(statusIndex)?.trim()?.uppercase(Locale.ROOT).orEmpty()
+                if (state !in setOf("COMPLETED", "COMPLETE", "SETTLED", "BOOKED", "POSTED")) {
+                    skipped += rowNumber
+                    return@forEachIndexed
+                }
+            }
             try {
-                val dateText = cells.getOrNull(dateIndex)?.trim().orEmpty()
+                val dateText = dateIndexes.asSequence()
+                    .mapNotNull { cells.getOrNull(it)?.trim()?.takeIf(String::isNotBlank) }
+                    .firstOrNull().orEmpty()
                 require(dateText.isNotBlank()) { "تاريخ مفقود" }
-                val signedAmount = if (amountIndex >= 0) {
-                    parseAmount(cells.getOrNull(amountIndex).orEmpty())
-                } else {
+                fun amountFromDebitCredit(): BigDecimal {
                     val debitText = cells.getOrNull(debitIndex)?.trim().orEmpty()
                     val creditText = cells.getOrNull(creditIndex)?.trim().orEmpty()
                     val debit = debitText.takeIf { it.isNotBlank() }?.let(::parseAmount) ?: BigDecimal.ZERO
@@ -94,12 +106,14 @@ object FioCsvParser {
                     require(debit.compareTo(BigDecimal.ZERO) == 0 || credit.compareTo(BigDecimal.ZERO) == 0) {
                         "يوجد مبلغ في عمودي المدين والدائن معاً"
                     }
-                    when {
+                    return when {
                         debit.compareTo(BigDecimal.ZERO) != 0 -> debit.abs().negate()
                         credit.compareTo(BigDecimal.ZERO) != 0 -> credit.abs()
                         else -> BigDecimal.ZERO
                     }
                 }
+                val amountText = cells.getOrNull(amountIndex)?.trim().orEmpty()
+                val signedAmount = if (amountText.isNotBlank()) parseAmount(amountText) else amountFromDebitCredit()
                 require(signedAmount.compareTo(BigDecimal.ZERO) != 0) { "المبلغ مفقود أو يساوي صفراً" }
                 val date = parseDate(dateText)
                 val currency = cells.getOrNull(currencyIndex)?.trim()?.uppercase(Locale.ROOT)
@@ -147,8 +161,10 @@ object FioCsvParser {
         val value = raw.trim()
         val candidates = buildList {
             add(value)
+            add(value.substringBefore('T'))
+            add(value.substringBefore(' '))
             if (value.length >= 10 && value[4] == '-' && value[7] == '-') add(value.substring(0, 10))
-        }.distinct()
+        }.filter { it.isNotBlank() }.distinct()
         val formats = listOf(
             "d.M.uuuu", "dd.MM.uuuu", "d.M.uu", "uuuu-MM-dd",
             "dd/MM/uuuu", "d/M/uuuu", "M/d/uuuu", "MM/dd/uuuu",
