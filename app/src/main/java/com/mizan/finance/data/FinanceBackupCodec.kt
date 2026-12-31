@@ -9,7 +9,8 @@ data class FinanceBackupSnapshot(
     val budgets: List<MonthlyBudget>,
     val settings: List<AppSetting>,
     val bankConnections: List<BankConnectionEntity>,
-    val bankImportedTransactions: List<BankImportedTransactionEntity>
+    val bankImportedTransactions: List<BankImportedTransactionEntity>,
+    val categories: List<CategoryEntity> = emptyList()
 )
 
 object FinanceBackupCodec {
@@ -37,6 +38,9 @@ object FinanceBackupCodec {
             .put("amount", it.amount).put("currency", it.currency).put("direction", it.direction)
             .put("description", it.description).put("bookingDateMillis", it.bookingDateMillis)
             .put("importStatus", it.importStatus).put("financeTransactionId", it.financeTransactionId ?: JSONObject.NULL)) } })
+        root.put("categories", JSONArray().apply { snapshot.categories.forEach { put(JSONObject()
+            .put("id", it.id).put("type", it.type).put("name", it.name).put("normalizedName", it.normalizedName)
+            .put("createdAt", it.createdAt).put("isArchived", it.isArchived)) } })
         return root.toString(2)
     }
 
@@ -68,6 +72,11 @@ object FinanceBackupCodec {
                 currency = getString("currency"), direction = getString("direction"), description = getString("description"),
                 bookingDateMillis = getLong("bookingDateMillis"), importStatus = getString("importStatus"),
                 financeTransactionId = nullableLong("financeTransactionId")
+            ) },
+            categories = (root.optJSONArray("categories") ?: JSONArray()).objects { CategoryEntity(
+                id = getLong("id"), type = getString("type"), name = getString("name"),
+                normalizedName = getString("normalizedName"), createdAt = getLong("createdAt"),
+                isArchived = getBoolean("isArchived")
             ) }
         )
         validate(snapshot)
@@ -95,6 +104,12 @@ object FinanceBackupCodec {
         }
         require(s.settings.map { it.key }.distinct().size == s.settings.size && s.settings.all { it.key.isNotBlank() }) {
             "توجد إعدادات غير صالحة أو مكررة"
+        }
+        require(s.categories.map { it.id }.distinct().size == s.categories.size &&
+            s.categories.map { it.type to it.normalizedName }.distinct().size == s.categories.size &&
+            s.categories.all { it.id > 0 && it.type in setOf("INCOME", "EXPENSE") &&
+                it.name.isNotBlank() && it.normalizedName == it.name.trim().lowercase() }) {
+            "توجد تصنيفات غير صالحة أو مكررة في النسخة الاحتياطية"
         }
         require(s.bankConnections.map { it.id }.distinct().size == s.bankConnections.size &&
             s.bankConnections.all { it.id > 0 && it.providerId in setOf("fio", "revolut", "salt_edge") &&
